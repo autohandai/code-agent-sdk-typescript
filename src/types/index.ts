@@ -1257,6 +1257,15 @@ export interface SDKConfig {
   maxCost?: number;
   /** Minimal explicit runtime with implicit integrations disabled */
   bare?: boolean;
+  noDaemon?: boolean;
+  syncSettings?: boolean;
+  searchEngine?: string;
+  maxRequests?: number;
+  maxDurationSeconds?: number;
+  profile?: string;
+  settingOverrides?: readonly string[];
+  allowedTools?: readonly string[];
+  disallowedTools?: readonly string[];
   /** Keep authenticated idle logout enabled. Set false for long-running agents. */
   idleLogout?: boolean;
 
@@ -2538,12 +2547,45 @@ export type SDKEvent =
   | McpInvokeRequestEvent
   | McpToolsChangedEvent
   | LearnProgressEvent
+  | UpdateAvailableEvent
+  | SkillAttachmentEvent
+  | HookProgramStatusEvent
   | UnknownNotificationEvent
   | SessionPeerEvent
   | SessionAwarenessErrorEvent
   | AutoresearchEvent
   | AutoresearchOperationEvent
   | ErrorEvent;
+
+/** Payload emitted by `autohand.updateAvailable`. */
+export interface UpdateAvailableEvent {
+  type: 'update_available';
+  currentVersion: string;
+  latestVersion: string;
+  channel: string;
+  updateCommand: string;
+  releaseUrl?: string;
+}
+
+/** Payload emitted by `autohand.skillAttachment`. */
+export interface SkillAttachmentEvent {
+  type: 'skill_attachment';
+  receipt: Record<string, unknown>;
+  timestamp: string;
+}
+
+/** Payload emitted by `autohand.hook.programStatus`. */
+export interface HookProgramStatusEvent {
+  type: 'hook_program_status';
+  state: string;
+  timestamp: string;
+  id?: string;
+  app?: string;
+  title?: string;
+  message?: string;
+  kind?: string;
+  progress?: number;
+}
 
 /** Raw fallback for a JSON-RPC notification introduced by a newer CLI. */
 export interface UnknownNotificationEvent {
@@ -2676,6 +2718,7 @@ export interface HookRateLimitEvent {
 }
 
 export interface HookStopEvent {
+  outcome?: string;
   type: 'hook_stop';
   tokensUsed: number;
   tokensUsageStatus?: HookTokenUsageStatus;
@@ -2698,6 +2741,8 @@ export interface HookSessionEndEvent {
 }
 
 export interface HookSubagentStopEvent {
+  status?: string;
+  reason?: string;
   type: 'hook_subagent_stop';
   subagentId: string;
   subagentName: string;
@@ -2874,6 +2919,7 @@ export interface MessageEndEvent {
 }
 
 export interface ToolStartEvent {
+  parentToolId?: string;
   type: 'tool_start';
   toolId: string;
   toolName: string;
@@ -2890,6 +2936,8 @@ export interface ToolUpdateEvent {
 }
 
 export interface ToolEndEvent {
+  parentToolId?: string;
+  interrupted?: boolean;
   type: 'tool_end';
   toolId: string;
   toolName: string;

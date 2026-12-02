@@ -80,6 +80,15 @@ export interface TransportOptions {
   maxCost?: number;
   /** Minimal explicit runtime */
   bare?: boolean;
+  noDaemon?: boolean;
+  syncSettings?: boolean;
+  searchEngine?: string;
+  maxRequests?: number;
+  maxDurationSeconds?: number;
+  profile?: string;
+  settingOverrides?: readonly string[];
+  allowedTools?: readonly string[];
+  disallowedTools?: readonly string[];
   /** Keep authenticated idle logout enabled */
   idleLogout?: boolean;
   /** Fork an existing session before startup */
@@ -189,6 +198,15 @@ export function buildCliArgs(options: TransportOptions): string[] {
 
   if (options.configPath !== undefined) args.push('--config', options.configPath);
   if (options.bare === true) args.push('--bare');
+  if (options.noDaemon === true) args.push('--no-daemon');
+  if (options.syncSettings !== undefined) args.push('--sync-settings', String(options.syncSettings));
+  if (options.searchEngine !== undefined) args.push('--search-engine', String(options.searchEngine));
+  if (options.maxRequests !== undefined) args.push('--max-requests', String(options.maxRequests));
+  if (options.maxDurationSeconds !== undefined) args.push('--max-duration', String(options.maxDurationSeconds));
+  if (options.profile !== undefined) args.push('--profile', String(options.profile));
+  for (const value of options.settingOverrides ?? []) args.push('--set', value);
+  for (const value of options.allowedTools ?? []) args.push('--allowed-tools', value);
+  for (const value of options.disallowedTools ?? []) args.push('--disallowed-tools', value);
   if (options.unrestricted === true) args.push('--unrestricted');
   if (options.autoMode === true) args.push('--auto-mode');
   if (options.autoSkill === true) args.push('--auto-skill');

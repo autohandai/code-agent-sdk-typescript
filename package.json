@@ -81,18 +81,18 @@
     "node": ">=18.17.0"
   },
   "dependencies": {
-    "toml": "^5.0.0",
-    "yaml": "^2.8.4"
+    "toml": "^5.0.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@eslint/js": "^10",
-    "@types/bun": "^1.4.0",
-    "@types/node": "^26.2.0",
-    "@typescript-eslint/eslint-plugin": "^8.67.0",
-    "@typescript-eslint/parser": "^8.67.0",
+    "@eslint/js": "^10.0.1",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "eslint": "^10.8.1",
-    "globals": "^17",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "packageManager": "bun@1.4.2",
@@ -100,10 +100,10 @@
     "packages/*"
   ],
   "optionalDependencies": {
-    "@autohandai/agent-sdk-darwin-arm64": "0.9.8",
-    "@autohandai/agent-sdk-darwin-x64": "0.9.8",
-    "@autohandai/agent-sdk-linux-arm64": "0.9.8",
-    "@autohandai/agent-sdk-linux-x64": "0.9.8",
-    "@autohandai/agent-sdk-win32-x64": "0.9.8"
+    "@autohandai/agent-sdk-darwin-arm64": "0.9.13",
+    "@autohandai/agent-sdk-darwin-x64": "0.9.13",
+    "@autohandai/agent-sdk-linux-arm64": "0.9.13",
+    "@autohandai/agent-sdk-linux-x64": "0.9.13",
+    "@autohandai/agent-sdk-win32-x64": "0.9.13"
   }
 }

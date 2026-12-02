@@ -154,6 +154,9 @@ import {
   parseHookSessionErrorEvent,
   parseHookRateLimitEvent,
   parseHookStopEvent,
+  parseHookProgramStatus,
+  parseSkillAttachment,
+  parseUpdateAvailable,
   parseHookSessionStartEvent,
   parseHookSessionEndEvent,
   parseHookSubagentStopEvent,
@@ -315,6 +318,15 @@ export class RPCClient {
     if (config.maxRuntime !== undefined) transportOptions.maxRuntime = config.maxRuntime;
     if (config.maxCost !== undefined) transportOptions.maxCost = config.maxCost;
     if (config.bare !== undefined) transportOptions.bare = config.bare;
+    if (config.noDaemon !== undefined) transportOptions.noDaemon = config.noDaemon;
+    if (config.syncSettings !== undefined) transportOptions.syncSettings = config.syncSettings;
+    if (config.searchEngine !== undefined) transportOptions.searchEngine = config.searchEngine;
+    if (config.maxRequests !== undefined) transportOptions.maxRequests = config.maxRequests;
+    if (config.maxDurationSeconds !== undefined) transportOptions.maxDurationSeconds = config.maxDurationSeconds;
+    if (config.profile !== undefined) transportOptions.profile = config.profile;
+    if (config.settingOverrides !== undefined) transportOptions.settingOverrides = config.settingOverrides;
+    if (config.allowedTools !== undefined) transportOptions.allowedTools = config.allowedTools;
+    if (config.disallowedTools !== undefined) transportOptions.disallowedTools = config.disallowedTools;
     if (config.idleLogout !== undefined) transportOptions.idleLogout = config.idleLogout;
     if (config.fork !== undefined) transportOptions.fork = config.fork;
     if (config.displayLanguage !== undefined) transportOptions.displayLanguage = config.displayLanguage;
@@ -1168,8 +1180,8 @@ export class RPCClient {
 
     // Tool lifecycle
     this.transport.onNotification('autohand.toolStart', (params) => {
-      const p = params as { toolId: string; toolName: string; args: Record<string, unknown>; timestamp: string };
-      this.queueEvent({ type: 'tool_start', toolId: p.toolId, toolName: p.toolName, args: p.args, timestamp: p.timestamp });
+      const p = params as { toolId: string; parentToolId?: string; toolName: string; args: Record<string, unknown>; timestamp: string };
+      this.queueEvent({ type: 'tool_start', ...(typeof p.parentToolId === 'string' ? { parentToolId: p.parentToolId } : {}), toolId: p.toolId, toolName: p.toolName, args: p.args, timestamp: p.timestamp });
     });
 
     this.transport.onNotification('autohand.toolUpdate', (params) => {
@@ -1178,8 +1190,10 @@ export class RPCClient {
     });
 
     this.transport.onNotification('autohand.toolEnd', (params) => {
-      const p = params as { toolId: string; toolName: string; success: boolean; output?: string; error?: string; timestamp: string };
-      const event: { type: 'tool_end'; toolId: string; toolName: string; success: boolean; timestamp: string; output?: string; error?: string } = { type: 'tool_end', toolId: p.toolId, toolName: p.toolName, success: p.success, timestamp: p.timestamp };
+      const p = params as { toolId: string; parentToolId?: string; interrupted?: boolean; toolName: string; success: boolean; output?: string; error?: string; timestamp: string };
+      const event: Extract<SDKEvent, { type: 'tool_end' }> = { type: 'tool_end', toolId: p.toolId, toolName: p.toolName, success: p.success, timestamp: p.timestamp };
+      if (typeof p.parentToolId === 'string') event.parentToolId = p.parentToolId;
+      if (typeof p.interrupted === 'boolean') event.interrupted = p.interrupted;
       if (p.output !== undefined) event.output = p.output;
       if (p.error !== undefined) event.error = p.error;
       this.queueEvent(event);
@@ -1221,6 +1235,9 @@ export class RPCClient {
       method: string,
       parser: (params: unknown) => SDKEvent | undefined,
     ]> = [
+      ['autohand.updateAvailable', parseUpdateAvailable],
+      ['autohand.skillAttachment', parseSkillAttachment],
+      ['autohand.hook.programStatus', parseHookProgramStatus],
       ['autohand.hook.preTool', parseHookPreToolEvent],
       ['autohand.hook.postTool', parseHookPostToolEvent],
       ['autohand.hook.fileModified', parseHookFileModifiedEvent],

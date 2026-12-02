@@ -1,4 +1,7 @@
 import type {
+  HookProgramStatusEvent,
+  SkillAttachmentEvent,
+  UpdateAvailableEvent,
   AutomodeCompleteEvent,
   AutomodeErrorEvent,
   AutomodeIterationEvent,
@@ -280,6 +283,7 @@ export function parseHookStopEvent(value: unknown): HookStopEvent | undefined {
   }
   return {
     type: 'hook_stop',
+    ...(typeof value.outcome === 'string' ? { outcome: value.outcome } : {}),
     tokensUsed: value.tokensUsed,
     ...(value.tokensUsageStatus !== undefined
       ? { tokensUsageStatus: value.tokensUsageStatus }
@@ -335,6 +339,8 @@ export function parseHookSubagentStopEvent(value: unknown): HookSubagentStopEven
   }
   return {
     type: 'hook_subagent_stop',
+    ...(typeof value.status === 'string' ? { status: value.status } : {}),
+    ...(typeof value.reason === 'string' ? { reason: value.reason } : {}),
     subagentId: value.subagentId,
     subagentName: value.subagentName,
     subagentType: value.subagentType,
@@ -525,4 +531,55 @@ export function parseLearnProgressEvent(value: unknown): LearnProgressEvent | un
     return undefined;
   }
   return { type: 'learn_progress', status: value.status, timestamp: value.timestamp };
+}
+
+export function parseUpdateAvailable(value: unknown): UpdateAvailableEvent | undefined {
+  if (!isRecord(value)
+    || typeof value.currentVersion !== 'string'
+    || typeof value.latestVersion !== 'string'
+    || typeof value.channel !== 'string'
+    || typeof value.updateCommand !== 'string'
+    || (value.releaseUrl !== undefined && typeof value.releaseUrl !== 'string')) return undefined;
+  return {
+    type: 'update_available',
+    currentVersion: value.currentVersion,
+    latestVersion: value.latestVersion,
+    channel: value.channel,
+    updateCommand: value.updateCommand,
+    ...(value.releaseUrl !== undefined ? { releaseUrl: value.releaseUrl } : {}),
+  };
+}
+
+export function parseSkillAttachment(value: unknown): SkillAttachmentEvent | undefined {
+  if (!isRecord(value)
+    || !isRecord(value.receipt)
+    || typeof value.timestamp !== 'string') return undefined;
+  return {
+    type: 'skill_attachment',
+    receipt: value.receipt,
+    timestamp: value.timestamp,
+  };
+}
+
+export function parseHookProgramStatus(value: unknown): HookProgramStatusEvent | undefined {
+  if (!isRecord(value)
+    || typeof value.state !== 'string'
+    || typeof value.timestamp !== 'string'
+    || (value.id !== undefined && typeof value.id !== 'string')
+    || (value.app !== undefined && typeof value.app !== 'string')
+    || (value.title !== undefined && typeof value.title !== 'string')
+    || (value.message !== undefined && typeof value.message !== 'string')
+    || (value.kind !== undefined && typeof value.kind !== 'string')
+    || (value.progress !== undefined && typeof value.progress !== 'number')) return undefined;
+  return {
+    type: 'hook_program_status',
+    state: value.state,
+    timestamp: value.timestamp,
+    ...(value.id !== undefined ? { id: value.id } : {}),
+    ...(value.app !== undefined ? { app: value.app } : {}),
+    ...(value.title !== undefined ? { title: value.title } : {}),
+    ...(value.message !== undefined ? { message: value.message } : {}),
+    ...(value.kind !== undefined ? { kind: value.kind } : {}),
+    ...(value.progress !== undefined ? { progress: value.progress } : {}),
+  };
 }

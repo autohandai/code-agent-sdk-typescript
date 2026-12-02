@@ -45,7 +45,7 @@ The Agent SDK is available in multiple beta language packages. Use the same CLI-
 npm install @autohandai/agent-sdk
 ```
 
-The SDK includes Autohand CLI 0.9.8 through an optional package selected for
+The SDK includes Autohand CLI 0.9.13 through an optional package selected for
 your operating system and architecture. Each install downloads one CLI binary.
 Supported packages cover macOS and Linux on ARM64 and x64, and Windows on x64.
 Linux packages require glibc.

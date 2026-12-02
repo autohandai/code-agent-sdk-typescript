@@ -11,6 +11,11 @@ describe('lossless CLI notifications', () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'sdk-wire-'));
     const cli = path.join(directory, 'cli.mjs');
     const packets = [
+      {method:'autohand.updateAvailable', params:{currentVersion:'0.9.12',latestVersion:'0.9.13',channel:'stable',updateCommand:'autohand update'}},
+      {method:'autohand.hook.programStatus', params:{state:'blocked',kind:'permission',progress:0,timestamp:'now'}},
+      {method:'autohand.skillAttachment', params:{receipt:{taskId:'task',state:'submitted'},timestamp:'now'}},
+      {method:'autohand.hook.stop', params:{tokensUsed:0,toolCallsCount:0,duration:1,outcome:'needs_review',timestamp:'now'}},
+      {method:'autohand.toolEnd', params:{toolId:'child',parentToolId:'script',toolName:'read_file',success:false,interrupted:true,timestamp:'now'}},
       {method:'autohand.pipe.output', params:{type:'progress',content:'kept',future:{value:false}}},
       {method:'autohand.peerUpdate',params:{event:{type:'peer_joined'},timestamp:'now'}},
       {method:'autohand.future.array',params:[1,null,'value']},

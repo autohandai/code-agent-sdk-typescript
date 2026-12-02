@@ -42,6 +42,10 @@ const server = createServer((request, response) => {
     response.end(JSON.stringify({ user: { id: 'package-fixture', email: 'sdk-fixture@example.test', name: 'SDK fixture' } }));
     return;
   }
+  if (path.startsWith('/v1/')) {
+    response.writeHead(404).end();
+    return;
+  }
   const item = manifests.get(path.slice(1));
   if (!item) {
     response.writeHead(302, { Location: `https://registry.npmjs.org${request.url}` }).end();
@@ -79,13 +83,13 @@ try {
 
   const binary = join(scope, `agent-sdk-${target}`, 'bin', process.platform === 'win32' ? 'autohand.exe' : 'autohand');
   const { stdout: version } = await exec(binary, ['--version'], { timeout: 30_000 });
-  assert.match(version, /^0\.9\.8(?:\s|$)/);
+  assert.equal(version.trim().split(/\s+/)[0], release.version);
 
   // Local auth and provider fixtures keep this independent of accounts and paid inference.
   const home = join(directory, 'home');
   await mkdir(home);
   const config = join(home, 'config.json');
-  await writeFile(config, JSON.stringify({ auth: { token: `ahc_${'a'.repeat(43)}` }, provider: 'openrouter', model: 'fixture', openrouter: { apiKey: 'package-test-only', baseUrl: `${base}/provider` }, telemetry: { enabled: false }, theme: 'dark' }));
+  await writeFile(config, JSON.stringify({ auth: { token: `ahc_${'a'.repeat(43)}` }, provider: 'openrouter', model: 'fixture', openrouter: { model: 'fixture', apiKey: 'package-test-only', baseUrl: `${base}/provider` }, telemetry: { enabled: false }, theme: 'dark' }));
   const source = `import { Agent, AutohandSDK } from '@autohandai/agent-sdk';
 const options={provider:'openrouter',apiKey:'package-test-only',baseUrl:${JSON.stringify(`${base}/provider`)},timeout:15000,env:{AUTOHAND_AUTH_API_URL:${JSON.stringify(`${base}/auth`)},AUTOHAND_API_URL:${JSON.stringify(base)},AUTOHAND_HOME:${JSON.stringify(home)},OPENROUTER_API_KEY:'package-test-only',AUTOHAND_NO_UPDATE_CHECK:'1',AUTOHAND_SKIP_VERSION_CHECK:'1',AUTOHAND_TELEMETRY_DISABLED:'1'}};
 const agent=await Agent.create(options);await agent.close();

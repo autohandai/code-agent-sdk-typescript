@@ -863,6 +863,21 @@ describe('extension notification features', () => {
 
   const additionalHookCases = [
     {
+      name: 'CLI update', method: 'autohand.updateAvailable', type: 'update_available',
+      params: { currentVersion: '0.9.12', latestVersion: '0.9.13', channel: 'stable', updateCommand: 'autohand update' },
+      malformed: { latestVersion: '0.9.13' },
+    },
+    {
+      name: 'program status', method: 'autohand.hook.programStatus', type: 'hook_program_status',
+      params: { state: 'blocked', id: 'run-1', kind: 'permission', progress: 0, timestamp: 't1' },
+      malformed: { state: 'blocked', progress: 'unknown', timestamp: 't1' },
+    },
+    {
+      name: 'skill attachment', method: 'autohand.skillAttachment', type: 'skill_attachment',
+      params: { receipt: { taskId: 't1', state: 'submitted' }, timestamp: 't1' },
+      malformed: { receipt: null, timestamp: 't1' },
+    },
+    {
       name: 'rate-limit', method: 'autohand.hook.rateLimit', type: 'hook_rate_limit',
       params: { error: 'Quota exhausted', code: 'rate_limited', retryAfterMs: 60_000, httpStatus: 429, model: 'test-model', provider: 'openai', timestamp: 't1' },
       malformed: { error: 'Quota exhausted', retryAfterMs: '60000', timestamp: 't1' },
@@ -884,7 +899,7 @@ describe('extension notification features', () => {
     },
     {
       name: 'stop', method: 'autohand.hook.stop', type: 'hook_stop',
-      params: { tokensUsed: 42, tokensUsageStatus: 'actual', toolCallsCount: 2, duration: 125, timestamp: 't1' },
+      params: { outcome: 'needs_review', tokensUsed: 42, tokensUsageStatus: 'actual', toolCallsCount: 2, duration: 125, timestamp: 't1' },
       malformed: { tokensUsed: '42', tokensUsageStatus: 'actual', toolCallsCount: 2, duration: 125, timestamp: 't1' },
     },
     {
@@ -899,7 +914,7 @@ describe('extension notification features', () => {
     },
     {
       name: 'subagent-stop', method: 'autohand.hook.subagentStop', type: 'hook_subagent_stop',
-      params: { subagentId: 'sub-1', subagentName: 'reviewer', subagentType: 'worker', success: true, duration: 75, error: 'none', timestamp: 't1' },
+      params: { subagentId: 'sub-1', subagentName: 'reviewer', subagentType: 'worker', success: true, duration: 75, status: 'completed', reason: 'finished', error: 'none', timestamp: 't1' },
       malformed: { subagentId: 'sub-1', subagentName: 'reviewer', subagentType: 'worker', success: 'yes', duration: 75, timestamp: 't1' },
     },
     {

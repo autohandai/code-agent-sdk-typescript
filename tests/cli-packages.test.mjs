@@ -27,7 +27,7 @@ test('rejects a damaged or truncated CLI binary before packaging', async () => {
 test('loads all supported manifests and refuses an unknown target', async () => {
   for (const target of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']) {
     const { manifest } = await loadTarget(target);
-    expect(manifest.version).toBe('0.9.8');
+    expect(manifest.version).toBe('0.9.13');
   }
   await expect(loadTarget('freebsd-x64')).rejects.toThrow('Unsupported CLI package target');
 });

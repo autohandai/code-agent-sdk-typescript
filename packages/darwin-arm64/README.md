@@ -1,6 +1,6 @@
 # Autohand CLI for darwin-arm64
 
-This optional package supplies the verified Autohand CLI 0.9.8 binary for
+This optional package supplies the verified Autohand CLI 0.9.13 binary for
 `@autohandai/agent-sdk`. npm and Bun select it for the matching operating system
 and architecture.
 

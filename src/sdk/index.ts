@@ -381,22 +381,20 @@ export class AutohandSDK {
   // ============================================================================
 
   /**
-   * Set the tools available to the agent
+   * Store a list of tool names on this SDK instance
    * 
-   * This updates the configuration and will be used when the CLI is started.
+   * Use the allowedTools constructor option to restrict the tools offered by the CLI.
    * 
    * @param tools - Array of tools to enable
    * 
    * @example
    * ```typescript
    * const sdk = new AutohandSDK();
-   * sdk.tools = [Tool.READ, Tool.WRITE, Tool.EDIT];
+   * sdk.tools = [Tool.READ_FILE, Tool.WRITE_FILE];
    * ```
    */
   set tools(tools: Tool[]) {
     this._tools = tools;
-    // Note: allowedTools is not currently supported in CLI flags
-    // This is stored for future use or can be used with yolo pattern
   }
 
   /**
