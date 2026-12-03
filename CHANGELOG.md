@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.1.0-alpha.38.70ad0d8 - 2026-12-03
+
+> Bleeding edge alpha build from main.
+
+Compare: https://github.com/autohandai/code-agent-sdk-typescript/compare/v1.1.0...v1.1.0-alpha.38.70ad0d8
+
+### Changes
+
+- Pair the TypeScript SDK with Autohand Code CLI 0.9.13 (70ad0d8)
+- Preserve auto-commit when the CLI assigns -c to continue (4d8d750)
+- Align the SDK with the current ordinary CLI contract (12aafce)
+- Ship pinned CLI platform packages and respect SDK executable overrides (61bc80a)
+
 ## 1.1.1
 
 - Ship the checksum-verified CLI 0.9.8 release in five optional platform packages so each install downloads only its matching binary.
