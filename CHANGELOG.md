@@ -15,9 +15,28 @@
 - Added a read-only Autohand, Cursor Agent, and Pi comparison harness with
   normalized commands, timing, output, availability, timeout, and vendor-error
   reporting.
+- Added AI SDK-style `stopWhen` per-step control, built-in `isStepCount` and
+  `hasToolCall` conditions, resumable stopped results, and typed step events.
+- Added full CLI-3 v0.9.15+ parity: 17 built-in providers (including first-class
+  `anthropic`), `extension:<id>` and `blueprint-local` provider profiles, expanded
+  `ReasoningEffort` (`none | low | medium | high | xhigh | max`), xAI OAuth and
+  Bedrock API/auth modes, 19 new startup CLI flags, validated `AUTOHAND_RUN_SETTINGS`
+  (`--sdk-settings-version 1`) overlays, 7 Swarm orchestration RPCs (`autohand.swarm.*`),
+  7 Dream background reflection RPCs (`autohand.dream.*`), browser capability
+  negotiation (`autohand.browserCapabilities.set`), 22 new streaming/hook
+  notifications, and null-ID pre-flight `JsonRpcProtocolError` surfacing.
 
 ### Fixed
 
+- Keep async stop conditions cancellable, ignore late predicate outcomes, and
+  release queued prompts after the CLI terminates a turn.
+- Validate and map rate-limit hook notifications and bundle CLI builds containing
+  the rate-limit hook and no-session-retry behavior.
+- Make the shipped step-control example resolve the published SDK package.
+- Fixed `autoCommit: true` to emit `--auto-commit` instead of `-c` (`--continue`),
+  eliminated O(N^2) line/buffer concatenation and `Array.shift()` event queues via
+  `StringDecoder` + O(1) cursor/ring queues, and drained stdout before process-exit
+  termination so pre-flight JSON-RPC startup errors are never lost.
 - Refreshed every bundled CLI target with concurrent-session publishing, warnings,
   collision detection, repository-drift reporting, and coordinate-tier claims.
 - Removed the 500 ms startup delay and made process startup, shutdown, and retries race-safe.

@@ -143,6 +143,7 @@ function optional<T>(schema: RuntimeSchema<T>): OptionalField<T> {
 }
 
 function objectSchema<T extends object>(shape: ObjectShape<T>): RuntimeSchema<T> {
+  const fields = Object.entries(shape) as Array<[string, ObjectField<unknown>]>;
   return {
     expected: 'object',
     validate(value, path) {
@@ -152,15 +153,17 @@ function objectSchema<T extends object>(shape: ObjectShape<T>): RuntimeSchema<T>
 
       const source = value;
       const parsed: Record<string, unknown> = {};
-      const fields = Object.entries(shape) as Array<[string, ObjectField<unknown>]>;
 
-      for (const [key, field] of fields) {
+      for (let i = 0; i < fields.length; i += 1) {
+        const entry = fields[i];
+        if (entry === undefined) continue;
+        const [key, field] = entry;
         const fieldPath = `${path}.${key}`;
         if (!Object.prototype.hasOwnProperty.call(source, key)) {
           if (field.optional === true) continue;
           return {
             success: false,
-            path: fieldPath,
+            path, fieldPath,
             expected: field.schema.expected,
             actual: 'missing',
           };

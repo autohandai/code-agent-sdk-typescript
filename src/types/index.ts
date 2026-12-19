@@ -7,6 +7,12 @@
 // JSON-RPC 2.0 Base Types
 // ============================================================================
 
+/** An unmodified CLI notification, including future methods and payload shapes. */
+export interface WireNotification {
+  readonly method: string;
+  readonly params: unknown;
+}
+
 export interface JsonRpcRequest {
   jsonrpc: '2.0';
   method: string;
@@ -25,6 +31,24 @@ export interface JsonRpcError {
   code: number;
   message: string;
   data?: unknown;
+}
+
+/**
+ * Structured JSON-RPC protocol error carrying CLI-3's numeric error code and
+ * optional error payload (`data`), including pre-flight `id: null` startup errors.
+ */
+export class JsonRpcProtocolError extends Error {
+  readonly code: number;
+  readonly data?: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.name = 'JsonRpcProtocolError';
+    this.code = code;
+    if (data !== undefined) {
+      this.data = data;
+    }
+  }
 }
 
 // ============================================================================
@@ -80,40 +104,107 @@ export type JsonRpcParams = Record<string, unknown> | unknown[];
 // ============================================================================
 
 /**
- * Available providers in CLI-3
+ * Canonical built-in providers in CLI-3 (17 total).
  */
-export type BuiltInProviderName =
-  | 'autohandai'
-  | 'openrouter'
-  | 'ollama'
-  | 'llamacpp'
-  | 'openai'
-  | 'mlx'
-  | 'llmgateway'
-  | 'azure'
-  | 'zai'
-  | 'sakana'
-  | 'xai'
-  | 'cerebras'
-  | 'deepseek'
-  | 'vertexai'
-  | 'nvidia'
-  | 'bedrock';
+export const BUILT_IN_PROVIDER_NAMES = [
+  'autohandai',
+  'openrouter',
+  'anthropic',
+  'ollama',
+  'llamacpp',
+  'openai',
+  'mlx',
+  'llmgateway',
+  'azure',
+  'zai',
+  'sakana',
+  'vertexai',
+  'xai',
+  'cerebras',
+  'nvidia',
+  'deepseek',
+  'bedrock',
+] as const;
+
+/**
+ * Available built-in providers in CLI-3
+ */
+export type BuiltInProviderName = (typeof BUILT_IN_PROVIDER_NAMES)[number];
 
 export type CustomProviderId = `custom:${string}`;
-export type ProviderName = BuiltInProviderName | CustomProviderId;
+export type ExtensionProviderId = `extension:${string}`;
+export type BlueprintLocalProviderName = 'blueprint-local';
+export type ProviderName =
+  | BuiltInProviderName
+  | CustomProviderId
+  | ExtensionProviderId
+  | BlueprintLocalProviderName;
+
+export const REASONING_EFFORTS = [
+  'none',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const;
+
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+export type XAIAuthMode = 'api-key' | 'oauth';
+export type BedrockApiMode = 'converse' | 'openai-chat' | 'openai-responses';
+export type BedrockAuthMode = 'aws-credentials' | 'bedrock-api-key';
+export type ClientContext =
+  | 'cli'
+  | 'vscode'
+  | 'browser'
+  | 'chrome'
+  | 'slack'
+  | 'api'
+  | 'restricted'
+  | 'blueprint'
+  | (string & Record<never, never>);
+export type SearchEngineProvider =
+  | 'autohand'
+  | 'browser-profile'
+  | 'exa'
+  | 'google'
+  | 'brave'
+  | 'duckduckgo'
+  | 'parallel'
+  | (string & Record<never, never>);
+
+const VALID_REASONING_EFFORTS = new Set<string>(REASONING_EFFORTS);
+const VALID_OPENAI_AUTH_MODES = new Set<string>(['api-key', 'chatgpt']);
+const VALID_AZURE_AUTH_METHODS = new Set<string>(['api-key', 'entra-id', 'managed-identity']);
+const VALID_XAI_AUTH_MODES = new Set<string>(['api-key', 'oauth']);
+const VALID_BEDROCK_API_MODES = new Set<string>(['converse', 'openai-chat', 'openai-responses']);
+const VALID_BEDROCK_AUTH_MODES = new Set<string>(['aws-credentials', 'bedrock-api-key']);
+const SKILL_PATH_SPLIT_REGEX = /[\\/]/;
+const SKILL_MD_EXT_REGEX = /\.md$/i;
+const LEADING_TILDE_REGEX = /^~/;
 
 /**
  * AUTOHAND_ prefixed environment variables supported by CLI-3.
  * These are forwarded to the CLI subprocess when spawning.
  */
 export interface AutohandEnvVars {
+  /** CLI executable override; an explicit SDK cliPath takes precedence. */
+  AUTOHAND_CLI_PATH?: string;
   /** Provider selection for the CLI process; explicit SDK provider takes precedence. */
   AUTOHAND_PROVIDER?: ProviderName;
+  /** Private JSON settings envelope paired with `--sdk-settings-version 1`. */
+  AUTOHAND_RUN_SETTINGS?: string;
   /** Base directory for all Autohand user data and configuration (default: ~/.autohand) */
   AUTOHAND_HOME?: string;
   /** API base URL for authentication and sync services */
   AUTOHAND_API_URL?: string;
+  /** Web authentication URL override */
+  AUTOHAND_AUTH_URL?: string;
+  /** Authentication API base URL override */
+  AUTOHAND_AUTH_API_URL?: string;
+  /** Selected Autohand account ID for cloud, billing, and trace binding */
+  AUTOHAND_ACCOUNT_ID?: string;
   /** Config file path override */
   AUTOHAND_CONFIG?: string;
   /** Autohand AI API key for SDK Cloud usage */
@@ -122,11 +213,17 @@ export interface AutohandEnvVars {
   AUTOHAND_AI_BASE_URL?: string;
   /** Autohand AI plan style (cloud or local) */
   AUTOHAND_AI_PLAN?: string;
+  /** Boolean override for Autohand AI inference */
+  AUTOHAND_FEATURE_AUTOHAND_INFERENCE?: string;
+  /** Alias boolean override for Autohand AI inference */
+  AUTOHAND_INFERENCE_ENABLED?: string;
+  /** Default model when AUTOHAND_AI_* environment credentials are used */
+  AUTOHAND_MODEL?: string;
   /** Enable debug logging mode ('1' to enable) */
   AUTOHAND_DEBUG?: string;
   /** Enable the minimal explicit runtime used by --bare */
   AUTOHAND_CODE_SIMPLE?: string;
-  /** Client identifier for ACP extensions (e.g., 'zed', 'terminal') */
+  /** Client identifier for calling surfaces (e.g., 'chrome', 'slack', 'desktop', 'mobile', 'vscode', 'zed') */
   AUTOHAND_CLIENT_NAME?: string;
   /** Client version string */
   AUTOHAND_CLIENT_VERSION?: string;
@@ -140,6 +237,8 @@ export interface AutohandEnvVars {
   AUTOHAND_NO_IDLE_LOGOUT?: string;
   /** Force non-interactive mode ('1' to enable) */
   AUTOHAND_NON_INTERACTIVE?: string;
+  /** Disable startup network operations & background update checks ('1' or 'true') */
+  AUTOHAND_OFFLINE?: string;
   /** Permission callback timeout in milliseconds */
   AUTOHAND_PERMISSION_CALLBACK_TIMEOUT?: string;
   /** Permission callback URL for external approval */
@@ -152,6 +251,10 @@ export interface AutohandEnvVars {
   AUTOHAND_SKIP_PING?: string;
   /** Skip version check on startup ('1' to skip) */
   AUTOHAND_SKIP_UPDATE_CHECK?: string;
+  /** Skip interactive update prompt ('1' to skip) */
+  AUTOHAND_SKIP_UPDATE_PROMPT?: string;
+  /** Disable automatic error reporting ('1' to disable) */
+  AUTOHAND_DISABLE_AUTO_REPORT?: string;
   /** Stream tool output in real-time ('1' to enable) */
   AUTOHAND_STREAM_TOOL_OUTPUT?: string;
   /** Disable terminal regions for box drawing ('0' to disable) */
@@ -179,30 +282,46 @@ export class ProviderConfigError extends Error {
  * 
  * @throws {ProviderConfigError} If configuration is invalid for the specified provider
  */
-export function validateProviderConfig(provider: ProviderName, config: SDKConfig): void {
+export function validateProviderConfig(
+  provider: ProviderName,
+  config: SDKConfig,
+  options: { allowInheritedConfig?: boolean } = {},
+): void {
+  const inherited = options.allowInheritedConfig === true;
+
+  if (config.reasoningEffort !== undefined && !VALID_REASONING_EFFORTS.has(config.reasoningEffort)) {
+    throw new ProviderConfigError(
+      `Invalid reasoningEffort: ${config.reasoningEffort}. Must be one of: ${REASONING_EFFORTS.join(', ')}`
+    );
+  }
+
   switch (provider) {
     case 'openai':
-      validateOpenAIConfig(config);
+      validateOpenAIConfig(config, inherited);
       break;
     case 'azure':
-      validateAzureConfig(config);
+      validateAzureConfig(config, inherited);
       break;
+    case 'xai':
+      validateXAIConfig(config, inherited);
+      break;
+    case 'bedrock':
+      validateBedrockConfig(config, inherited);
+      break;
+    case 'anthropic':
     case 'zai':
     case 'sakana':
     case 'openrouter':
     case 'llmgateway':
-    case 'xai':
     case 'cerebras':
     case 'deepseek':
     case 'vertexai':
     case 'nvidia':
-      validateCloudProviderConfig(provider, config);
-      break;
-    case 'bedrock':
+      validateCloudProviderConfig(provider, config, inherited);
       break;
     case 'autohandai':
       if (config.autohandAIPlan !== 'local') {
-        validateCloudProviderConfig(provider, config);
+        validateCloudProviderConfig(provider, config, inherited);
       }
       break;
     case 'ollama':
@@ -210,43 +329,69 @@ export function validateProviderConfig(provider: ProviderName, config: SDKConfig
     case 'mlx':
       validateLocalProviderConfig(provider, config);
       break;
+    case 'blueprint-local':
+      break;
     default:
-      if (provider.startsWith('custom:')) {
+      if (provider.startsWith('custom:') || provider.startsWith('extension:')) {
         return;
       }
   }
 }
 
-function validateOpenAIConfig(config: SDKConfig): void {
-  if (config.openaiAuthMode && !['api-key', 'chatgpt'].includes(config.openaiAuthMode)) {
+function validateOpenAIConfig(config: SDKConfig, inherited: boolean): void {
+  if (config.openaiAuthMode !== undefined && !VALID_OPENAI_AUTH_MODES.has(config.openaiAuthMode)) {
     throw new ProviderConfigError(
       `Invalid openaiAuthMode: ${config.openaiAuthMode}. Must be 'api-key' or 'chatgpt'`
     );
   }
 
-  if (config.reasoningEffort !== undefined && !['low', 'medium', 'high'].includes(config.reasoningEffort)) {
-    throw new ProviderConfigError(
-      `Invalid reasoningEffort: ${config.reasoningEffort}. Must be 'low', 'medium', or 'high'`
-    );
-  }
-
   if (config.openaiAuthMode === 'chatgpt') {
-    if (config.chatgptAccessToken === undefined || config.chatgptAccessToken === '') {
+    if ((!inherited && config.chatgptAccessToken === undefined) || config.chatgptAccessToken === '') {
       throw new ProviderConfigError('chatgptAccessToken is required when openaiAuthMode is chatgpt');
     }
-    if (config.chatgptAccountId === undefined || config.chatgptAccountId === '') {
+    if ((!inherited && config.chatgptAccountId === undefined) || config.chatgptAccountId === '') {
       throw new ProviderConfigError('chatgptAccountId is required when openaiAuthMode is chatgpt');
     }
   } else {
     // api-key mode (default) requires an apiKey
-    if (config.apiKey === undefined || config.apiKey === '') {
+    if ((!inherited && config.apiKey === undefined) || config.apiKey === '') {
       throw new ProviderConfigError("apiKey is required for provider 'openai'");
     }
   }
 }
 
-function validateAzureConfig(config: SDKConfig): void {
-  if (config.azureAuthMethod !== undefined && !['api-key', 'entra-id', 'managed-identity'].includes(config.azureAuthMethod)) {
+function validateXAIConfig(config: SDKConfig, inherited: boolean): void {
+  if (config.xaiAuthMode !== undefined && !VALID_XAI_AUTH_MODES.has(config.xaiAuthMode)) {
+    throw new ProviderConfigError(
+      `Invalid xaiAuthMode: ${config.xaiAuthMode}. Must be 'api-key' or 'oauth'`
+    );
+  }
+  if (config.xaiAuthMode === 'oauth') {
+    return;
+  }
+  validateCloudProviderConfig('xai', config, inherited);
+}
+
+function validateBedrockConfig(config: SDKConfig, inherited: boolean): void {
+  if (config.bedrockApiMode !== undefined && !VALID_BEDROCK_API_MODES.has(config.bedrockApiMode)) {
+    throw new ProviderConfigError(
+      `Invalid bedrockApiMode: ${config.bedrockApiMode}. Must be 'converse', 'openai-chat', or 'openai-responses'`
+    );
+  }
+  if (config.bedrockAuthMode !== undefined && !VALID_BEDROCK_AUTH_MODES.has(config.bedrockAuthMode)) {
+    throw new ProviderConfigError(
+      `Invalid bedrockAuthMode: ${config.bedrockAuthMode}. Must be 'aws-credentials' or 'bedrock-api-key'`
+    );
+  }
+  if (config.bedrockAuthMode === 'bedrock-api-key') {
+    if ((!inherited && config.apiKey === undefined) || config.apiKey === '') {
+      throw new ProviderConfigError("apiKey is required when bedrockAuthMode is 'bedrock-api-key'");
+    }
+  }
+}
+
+function validateAzureConfig(config: SDKConfig, inherited: boolean): void {
+  if (config.azureAuthMethod !== undefined && !VALID_AZURE_AUTH_METHODS.has(config.azureAuthMethod)) {
     throw new ProviderConfigError(
       `Invalid azureAuthMethod: ${config.azureAuthMethod}. Must be 'api-key', 'entra-id', or 'managed-identity'`
     );
@@ -255,24 +400,24 @@ function validateAzureConfig(config: SDKConfig): void {
   const authMethod = config.azureAuthMethod ?? 'api-key';
 
   if (authMethod === 'entra-id') {
-    if (config.azureTenantId === undefined || config.azureTenantId === '') {
+    if ((!inherited && config.azureTenantId === undefined) || config.azureTenantId === '') {
       throw new ProviderConfigError('azureTenantId is required when azureAuthMethod is entra-id');
     }
-    if (config.azureClientId === undefined || config.azureClientId === '') {
+    if ((!inherited && config.azureClientId === undefined) || config.azureClientId === '') {
       throw new ProviderConfigError('azureClientId is required when azureAuthMethod is entra-id');
     }
-    if (config.azureClientSecret === undefined || config.azureClientSecret === '') {
+    if ((!inherited && config.azureClientSecret === undefined) || config.azureClientSecret === '') {
       throw new ProviderConfigError('azureClientSecret is required when azureAuthMethod is entra-id');
     }
   }
 
-  if (authMethod === 'api-key' && (config.apiKey === undefined || config.apiKey === '')) {
+  if (authMethod === 'api-key' && ((!inherited && config.apiKey === undefined) || config.apiKey === '')) {
     throw new ProviderConfigError('apiKey is required when azureAuthMethod is api-key');
   }
 }
 
-function validateCloudProviderConfig(provider: ProviderName, config: SDKConfig): void {
-  if (config.apiKey === undefined || config.apiKey === '') {
+function validateCloudProviderConfig(provider: ProviderName, config: SDKConfig, inherited: boolean): void {
+  if ((!inherited && config.apiKey === undefined) || config.apiKey === '') {
     throw new ProviderConfigError(`apiKey is required for provider '${provider}'`);
   }
 }
@@ -300,9 +445,22 @@ export function detectProviderFromModel(model: string): ProviderName {
     return 'autohandai';
   }
 
+  if (modelLower === 'blueprint-local' || modelLower.startsWith('blueprint-local/')) {
+    return 'blueprint-local';
+  }
+
+  if (modelLower.startsWith('custom:') || modelLower.startsWith('extension:')) {
+    return modelLower as ProviderName;
+  }
+
   // Zai models (glm-4.5, etc.)
   if (modelLower.includes('glm') || modelLower.includes('z-ai')) {
     return 'zai';
+  }
+
+  // Direct Anthropic namespace
+  if (modelLower.startsWith('anthropic/')) {
+    return 'anthropic';
   }
 
   // OpenRouter models (most models with /)
@@ -311,13 +469,13 @@ export function detectProviderFromModel(model: string): ProviderName {
   }
 
   // OpenAI models
-  if (modelLower.includes('gpt') || modelLower.includes('o1') || modelLower.includes('chatgpt')) {
+  if (modelLower.includes('gpt') || modelLower.includes('o1') || modelLower.includes('o3') || modelLower.includes('o4') || modelLower.includes('chatgpt')) {
     return 'openai';
   }
 
-  // Anthropic models (Claude)
+  // Anthropic models (Claude): direct model IDs without vendor prefix use 'anthropic'
   if (modelLower.includes('claude')) {
-    return 'openrouter'; // Claude typically uses OpenRouter
+    return modelLower.includes('/') ? 'openrouter' : 'anthropic';
   }
 
   // Azure models
@@ -537,12 +695,12 @@ export function getSkillName(ref: SkillReference): string {
   if (typeof ref === 'string') {
     // For file paths, use directory name or basename without extension
     if (isSkillFilePath(ref)) {
-      const parts = ref.split(/[\\/]/).filter(Boolean);
+      const parts = ref.split(SKILL_PATH_SPLIT_REGEX).filter(Boolean);
       const lastPart = parts[parts.length - 1];
       if (lastPart?.toLowerCase() === 'skill.md' && parts.length > 1) {
         return parts[parts.length - 2] ?? 'custom-skill';
       }
-      return lastPart?.replace(/\.md$/i, '') ?? 'custom-skill';
+      return lastPart?.replace(SKILL_MD_EXT_REGEX, '') ?? 'custom-skill';
     }
     return ref;
   }
@@ -567,18 +725,41 @@ export function getSkillPath(ref: SkillReference): string | undefined {
 // ============================================================================
 
 /**
- * Context usage information
+ * Context usage breakdown returned by `autohand.getContextUsage` in CLI-3,
+ * retaining legacy compatibility aliases (`tokens`, `limit`, `percentage`, `warning`).
  */
 export interface ContextUsage {
-  /** Current token count */
+  /** System prompt token count */
+  systemPrompt: number;
+  /** Built-in tool definitions token count */
+  tools: number;
+  /** Conversation messages token count */
+  messages: number;
+  /** MCP tool definitions token count */
+  mcpTools: number;
+  /** Memory / AGENTS.md files token count */
+  memoryFiles: number;
+  /** Total context tokens currently used */
+  total: number;
+  /** Maximum context window size in tokens */
+  contextWindow?: number;
+  /** Context window occupancy percentage */
+  usagePercent?: number;
+  /** Whether context usage is in the warning band */
+  isWarning?: boolean;
+  /** Whether context usage is in the critical band */
+  isCritical?: boolean;
+  /** Legacy alias for total token count */
   tokens: number;
-  /** Maximum token limit */
+  /** Legacy alias for maximum token limit */
   limit: number;
-  /** Usage percentage (0-1) */
+  /** Legacy alias for usage percentage (0-1) */
   percentage: number;
-  /** Whether context is approaching limit */
+  /** Legacy alias for warning flag */
   warning: boolean;
 }
+
+export type GetContextUsageResult = ContextUsage;
 
 /**
  * Context settings for SDK
@@ -665,10 +846,16 @@ export interface SessionMetadata {
 export interface SessionSettings {
   /** Persist session to disk */
   persistSession?: boolean;
+  /** Keep this run out of session history and synchronization (`--ephemeral`). */
+  ephemeral?: boolean;
   /** Alias for persistSession */
   persist?: boolean;
   /** Session ID to resume */
   sessionId?: string;
+  /** Saved session reference resolved by CLI before RPC initialization (`--sdk-session-reference`). */
+  sdkSessionReference?: string;
+  /** Resume workspace's most recent saved session in RPC mode (`--sdk-resume-last`). */
+  sdkResumeLast?: boolean;
   /** Resume from last session */
   resume?: boolean;
   /** Continue from last session */
@@ -712,6 +899,16 @@ export interface ActiveAgentActivity {
   };
 }
 
+/** Peer communication advertisement published in the active-agent registry. */
+export interface PeerAdvertisement {
+  [key: string]: unknown;
+}
+
+/** Peer coordination or resource event emitted by CLI-3. */
+export interface PeerEvent {
+  [key: string]: unknown;
+}
+
 /** Versioned record published by CLI-3 under `~/.autohand/active-agents`. */
 export interface ActiveAgentRecord {
   version: 1;
@@ -731,6 +928,7 @@ export interface ActiveAgentRecord {
   tokensUsageStatus?: 'actual' | 'unavailable';
   sessionTokensUsed?: number;
   activity?: ActiveAgentActivity;
+  communication?: PeerAdvertisement;
 }
 
 // ============================================================================
@@ -866,6 +1064,13 @@ export const JSON_RPC_ERROR_CODES = {
   TIMEOUT: -32002,
   AGENT_BUSY: -32003,
   ABORTED: -32004,
+  INITIALIZATION_FAILED: -32010,
+  AUTHENTICATION_REQUIRED: -32011,
+  ANSWER_CONTRACT_INVALID: -32012,
+  OUTPUT_LIMIT_EXCEEDED: -32013,
+  PROFILE_VIOLATION: -32014,
+  INFERENCE_DESTINATION_BLOCKED: -32015,
+  OUTPUT_INVALID: -32016,
 } as const;
 
 export type JsonRpcErrorCode = (typeof JSON_RPC_ERROR_CODES)[keyof typeof JSON_RPC_ERROR_CODES];
@@ -899,7 +1104,7 @@ export async function loadConfigFrom(configPath: string): Promise<SDKConfig> {
   const os = await import('os');
   
   // Expand ~ to home directory
-  const expandedPath = configPath.replace(/^~/, os.homedir());
+  const expandedPath = configPath.replace(LEADING_TILDE_REGEX, os.homedir());
   
   try {
     const content = fs.readFileSync(expandedPath, 'utf-8');
@@ -992,6 +1197,7 @@ function mergeEnvVariables(config: SDKConfig): SDKConfig {
   const autohandAIApiKey = process.env.AUTOHAND_AI_API_KEY;
   const autohandAIBaseUrl = process.env.AUTOHAND_AI_BASE_URL;
   const autohandAIPlan = process.env.AUTOHAND_AI_PLAN;
+  const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
   const openaiApiKey = process.env.OPENAI_API_KEY;
   const azureApiKey = process.env.AZURE_API_KEY;
   const zaiApiKey = process.env.ZAI_API_KEY;
@@ -1013,6 +1219,9 @@ function mergeEnvVariables(config: SDKConfig): SDKConfig {
   }
   if (openrouterApiKey !== undefined && openrouterApiKey !== '' && merged.apiKey === undefined) {
     merged.apiKey = openrouterApiKey;
+  }
+  if (anthropicApiKey !== undefined && anthropicApiKey !== '' && merged.apiKey === undefined) {
+    merged.apiKey = anthropicApiKey;
   }
   if (openaiApiKey !== undefined && openaiApiKey !== '' && merged.apiKey === undefined) {
     merged.apiKey = openaiApiKey;
@@ -1089,7 +1298,7 @@ export async function loadAgentsMd(source: string): Promise<string> {
     filePath = source;
   } else {
     // Expand ~ to home directory
-    filePath = source.replace(/^~/, os.homedir());
+    filePath = source.replace(LEADING_TILDE_REGEX, os.homedir());
     // Resolve relative to current working directory
     filePath = path.resolve(process.cwd(), filePath);
   }
@@ -1132,6 +1341,10 @@ This file helps AI assistants understand your project structure, conventions, an
 }
 
 export interface SDKConfig {
+  /** Private process-only provider, feature, and session overrides (`AUTOHAND_RUN_SETTINGS`). */
+  runSettings?: Record<string, unknown>;
+  /** Protocol version for `--sdk-settings-version` when using `runSettings` (default: 1). */
+  sdkSettingsVersion?: number;
   // ============================================================================
   // Basic Configuration
   // ============================================================================
@@ -1173,12 +1386,24 @@ export interface SDKConfig {
   // OpenAI-specific options
   /** OpenAI authentication mode */
   openaiAuthMode?: 'api-key' | 'chatgpt';
-  /** OpenAI reasoning effort level (for o1 models) */
-  reasoningEffort?: 'low' | 'medium' | 'high';
+  /** Reasoning effort level (`none | low | medium | high | xhigh | max`) */
+  reasoningEffort?: ReasoningEffort;
   /** OpenAI ChatGPT access token */
   chatgptAccessToken?: string;
   /** OpenAI ChatGPT account ID */
   chatgptAccountId?: string;
+
+  // xAI-specific options
+  /** xAI authentication mode (`api-key | oauth`) */
+  xaiAuthMode?: XAIAuthMode;
+
+  // Bedrock-specific options
+  /** AWS Bedrock API surface (`converse | openai-chat | openai-responses`) */
+  bedrockApiMode?: BedrockApiMode;
+  /** AWS Bedrock authentication mode (`aws-credentials | bedrock-api-key`) */
+  bedrockAuthMode?: BedrockAuthMode;
+  /** AWS region for Bedrock */
+  bedrockRegion?: string;
 
   // Azure-specific options
   /** Azure authentication method */
@@ -1221,6 +1446,10 @@ export interface SDKConfig {
   yoloTimeout?: number;
   /** Enable CLI-3 plan mode after the RPC session starts */
   planMode?: boolean;
+  /** Start CLI directly in read-only plan mode (`--plan`) */
+  plan?: boolean;
+  /** Deny all dangerous operations automatically at startup (`--restricted`) */
+  restricted?: boolean;
 
   // ============================================================================
   // Execution Mode Configuration
@@ -1229,16 +1458,55 @@ export interface SDKConfig {
   autoMode?: boolean;
   /** Run in unrestricted mode (bypasses certain safety checks) */
   unrestricted?: boolean;
-  /** Enable auto-commit with LLM-generated message */
+  /** Enable auto-commit with LLM-generated message (`--auto-commit`) */
   autoCommit?: boolean;
   /** Max auto-mode iterations */
   maxIterations?: number;
   /** Max runtime in minutes */
   maxRuntime?: number;
-  /** Max API cost in dollars */
+  /**
+   * Max API cost in dollars.
+   * @deprecated Prefer `maxIterations`, `maxRuntime`, `maxTokens`, or `maxDuration` in CLI-3.
+   */
   maxCost?: number;
   /** Minimal explicit runtime with implicit integrations disabled */
   bare?: boolean;
+  /** Enable or disable background daemons/child services (`false` emits `--no-daemon`) */
+  daemon?: boolean;
+  /** Disable background daemons/child services (`--no-daemon`) */
+  noDaemon?: boolean;
+  /** Disable startup network operations (`--offline`) */
+  offline?: boolean;
+  /** Run RPC session in an isolated git worktree (`true` -> `--worktree`, string -> `--worktree <name>`, `false` -> `--no-worktree`) */
+  worktree?: boolean | string;
+  /** Calling client context (`--client-context <ctx>`) */
+  clientContext?: ClientContext;
+  /** Only offer and authorize these tool patterns this run (`--allowed-tools <csv>`) */
+  allowedTools?: readonly string[];
+  /** Never offer or authorize these tool patterns this run (`--disallowed-tools <csv>`) */
+  disallowedTools?: readonly string[];
+  /** Stop run after N model requests, sub-agents included (`--max-requests <n>`) */
+  maxRequests?: number;
+  /** Stop run after N seconds of wall time (`--max-duration <seconds>`) */
+  maxDuration?: number;
+  /** Alias for `maxDuration` in seconds (`--max-duration <seconds>`) */
+  maxDurationSeconds?: number;
+  /** Web search engine provider (`--search-engine <provider>`) */
+  searchEngine?: SearchEngineProvider;
+  /** Layer `profiles.<name>` from config onto this run (`--profile <name>`) */
+  profile?: string;
+  /** Run-only setting overrides (`--set <key=value>`, repeatable) */
+  set?: readonly string[];
+  /** Alias for `set`: run-only setting overrides (`--set <key=value>`, repeatable) */
+  configOverrides?: readonly string[];
+  /** Alias for `set`: run-only setting overrides (`--set <key=value>`, repeatable) */
+  settingOverrides?: readonly string[];
+  /** Enable or disable idle background reflection (`true` -> `--dream on`, `false` -> `--no-dream`) */
+  dream?: boolean;
+  /** Enable or disable browser integration (`true` -> `--browser`, `false` -> `--no-browser`) */
+  browser?: boolean;
+  /** Enable or disable background settings sync (`--sync-settings <bool>`) */
+  syncSettings?: boolean;
   /** Keep authenticated idle logout enabled. Set false for long-running agents. */
   idleLogout?: boolean;
 
@@ -1283,10 +1551,16 @@ export interface SDKConfig {
   session?: SessionSettings;
   /** Concurrent-session awareness settings applied before CLI startup. */
   sessions?: SessionsSettings;
-  /** Persist session to disk (legacy, use session.persistSession) */
+  /** Persist session to disk (legacy, use session.persistSession; use ephemeral to opt out) */
   persistSession?: boolean;
+  /** Keep this run out of session history, auto-memory, and sync (`--ephemeral`) */
+  ephemeral?: boolean;
   /** Session ID to resume (legacy, use session.sessionId) */
   sessionId?: string;
+  /** Saved session reference resolved by CLI before RPC initialization (`--sdk-session-reference`) */
+  sdkSessionReference?: string;
+  /** Resume workspace's most recent saved session in RPC mode (`--sdk-resume-last`) */
+  sdkResumeLast?: boolean;
   /** Resume from last session (legacy, use session.resume) */
   resume?: boolean;
   /** Continue from last session (legacy, use session.continue) */
@@ -1314,7 +1588,7 @@ export interface SDKConfig {
   /** Thinking/reasoning depth */
   thinking?: 'none' | 'normal' | 'extended' | { type: 'enabled', budgetTokens?: number } | { type: 'adaptive' };
   /** Effort level (for models that support it) */
-  effort?: 'low' | 'medium' | 'high' | 'max';
+  effort?: ReasoningEffort;
 
   // ============================================================================
   // Sandbox Configuration
@@ -1421,20 +1695,38 @@ export interface SDKConfig {
 }
 
 export interface FeatureFlagSettings {
+  fullScreenMode?: boolean;
+  multi_agent_v2?: {
+    max_concurrent_threads_per_session?: number;
+  };
+  autohand_inference?: boolean;
   environment?: string;
   remoteOverrides?: Record<string, 'off'>;
+  cliUsageV2?: boolean;
   usageV2?: boolean;
   awsBedrockProvider?: boolean;
   slashGoal?: boolean;
+  codeMode?: boolean;
   tokenUsageStatus?: boolean;
+  promptCaching?: boolean;
+  automaticSpecialists?: boolean;
   experimentalFork?: boolean;
   experimentalClone?: boolean;
   experimentalHandoff?: boolean;
+  experimentalBrowserToolsV2?: boolean;
+  readStateLedger?: boolean;
+  readStateDedup?: boolean;
+  readBeforeWrite?: boolean;
 }
 
 export interface CLIConfig {
   provider?: string;
   sessions?: SessionsSettings;
+  anthropic?: {
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+  };
   openrouter?: {
     apiKey?: string;
     model?: string;
@@ -1444,6 +1736,20 @@ export interface CLIConfig {
     apiKey?: string;
     model?: string;
     baseUrl?: string;
+  };
+  xai?: {
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+    authMode?: XAIAuthMode;
+  };
+  bedrock?: {
+    region?: string;
+    model?: string;
+    endpoint?: string;
+    apiMode?: BedrockApiMode;
+    authMode?: BedrockAuthMode;
+    apiKey?: string;
   };
   ollama?: {
     baseUrl?: string;
@@ -1887,6 +2193,60 @@ export interface PromptParams {
    * - "auto" to automatically detect from workspace
    */
   agentsMd?: string | { path?: string; content?: string; auto?: boolean };
+  /**
+   * Stop the current result at a completed tool-step boundary.
+   *
+   * Conditions receive the ordered completed steps and may be asynchronous.
+   * When an array is provided, the run stops when any condition returns true.
+   */
+  stopWhen?: StopCondition | readonly StopCondition[];
+}
+
+/** A tool call produced during one completed agent step. */
+export interface AgentStepToolCall {
+  id?: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+/** A tool result persisted during one completed agent step. */
+export interface AgentStepToolResult {
+  tool: string;
+  success: boolean;
+  output?: string;
+  error?: string;
+}
+
+/** Serializable record of a completed tool step. */
+export interface AgentStep {
+  stepNumber: number;
+  thought?: string;
+  toolCalls: AgentStepToolCall[];
+  toolResults: AgentStepToolResult[];
+}
+
+/** Input supplied to a stop condition after each completed tool step. */
+export interface StopConditionContext {
+  steps: readonly AgentStep[];
+}
+
+/** AI SDK-style predicate controlling whether another model step may start. */
+export type StopCondition = (
+  context: StopConditionContext
+) => boolean | Promise<boolean>;
+
+/** Wire-only prompt settings understood by CLI-3 RPC mode. */
+export interface RpcPromptParams extends Omit<PromptParams, 'stopWhen'> {
+  stopWhen?: { mode: 'host' };
+}
+
+export interface StepDecisionParams {
+  stepId: string;
+  stop: boolean;
+}
+
+export interface StepDecisionResult {
+  success: boolean;
 }
 
 export interface ImageAttachment {
@@ -2264,6 +2624,297 @@ export interface AutomodeGetLogResult {
   error?: string;
 }
 
+/** Negotiate the browser extension tool protocol with the CLI (`autohand.browserCapabilities.set`). */
+export interface BrowserCapabilitiesSetParams {
+  protocolVersion: number;
+  extensionVersion: string;
+  tools: string[];
+}
+
+export interface BrowserCapabilitiesSetResult {
+  enabled: boolean;
+  protocolVersion: 1 | 2;
+  tools: string[];
+}
+
+// ============================================================================
+// Swarm Orchestration RPC Types (CLI-3)
+// ============================================================================
+
+export type SwarmMemberState = 'waiting' | 'working' | 'stopped' | 'killed';
+export type SwarmWorkspaceMode = 'inherit' | 'share' | 'branch' | 'zit';
+export type SwarmWorkerEventKind = 'tool' | 'edit' | 'thinking' | 'status';
+export type SwarmBoardPostKind = 'brief' | 'post' | 'system' | 'status';
+export type SwarmActionName =
+  | 'status'
+  | 'models'
+  | 'add'
+  | 'model'
+  | 'kill'
+  | 'title'
+  | 'plan'
+  | 'shutdown';
+export type SwarmMergeBackend = 'worktree' | 'zit';
+
+export interface SwarmWorkerEvent {
+  id: string;
+  timestamp: string;
+  kind: SwarmWorkerEventKind;
+  text: string;
+}
+
+export interface SwarmMemberSnapshot {
+  name: string;
+  addedBy: string;
+  provider: string;
+  model: string;
+  state: SwarmMemberState;
+  workspaceMode: SwarmWorkspaceMode;
+  workspacePath: string;
+  runId: string;
+  turnsCompleted: number;
+  tokensUsed: number;
+  costUsd: number;
+  pendingMentions: number;
+  liveEvents: SwarmWorkerEvent[];
+  budgetExceeded?: boolean;
+  zitWorkspaceId?: string;
+  lastActivity?: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SwarmBoardPost {
+  id: string;
+  seq: number;
+  author: string;
+  mentions: string[];
+  body: string;
+  timestamp: string;
+  kind: SwarmBoardPostKind;
+}
+
+export interface SwarmPlanThread {
+  id: string;
+  title: string;
+  goal: string;
+  tasks: string[];
+}
+
+export interface SwarmPlan {
+  goal: {
+    title: string;
+    line: string;
+  };
+  tasks: Record<string, string>;
+  threads: SwarmPlanThread[];
+}
+
+export interface SwarmBudgetConfig {
+  maxTokens?: number;
+  maxCostUsd?: number;
+  perWorkerMaxTokens?: number;
+  perWorkerMaxCostUsd?: number;
+}
+
+export interface SwarmSnapshot {
+  active: boolean;
+  id: string;
+  title: string;
+  coordinatorProvider: string;
+  coordinatorModel: string;
+  members: SwarmMemberSnapshot[];
+  board: SwarmBoardPost[];
+  plan?: SwarmPlan;
+  totalTokensUsed: number;
+  totalCostUsd: number;
+  budget?: SwarmBudgetConfig;
+  budgetExceeded?: boolean;
+  defaultZit?: boolean;
+  updatedAt: number;
+}
+
+export interface SwarmStartParams {
+  title?: string;
+  goal?: string;
+}
+
+export interface SwarmActionParams {
+  action: SwarmActionName;
+  name?: string;
+  brief?: string;
+  model?: string;
+  n?: number;
+  tasks?: string[];
+  fork?: string;
+  workspace?: SwarmWorkspaceMode;
+  all?: boolean;
+  title?: string;
+  plan?: SwarmPlan;
+  caller?: string;
+}
+
+export interface SwarmActionResult {
+  ok: boolean;
+  action: SwarmActionName;
+  summary: string;
+  data?: Record<string, unknown>;
+}
+
+export interface SwarmPostParams {
+  body: string;
+  author?: string;
+  kind?: SwarmBoardPostKind;
+}
+
+export interface SwarmDiffParams {
+  name?: string;
+}
+
+export interface SwarmDiffResult {
+  worker: string;
+  workspaceMode: SwarmWorkspaceMode;
+  workspacePath: string;
+  stat: string;
+  diff: string;
+  hasChanges: boolean;
+}
+
+export interface SwarmMergeParams {
+  name: string;
+  testCommand?: string;
+  killAfter?: boolean;
+  summary?: string;
+}
+
+export interface SwarmMergeResult {
+  ok: boolean;
+  worker: string;
+  merged: boolean;
+  backend: SwarmMergeBackend;
+  changeId?: string | null;
+  conflicts?: string[];
+  testOutput?: string;
+  summary: string;
+}
+
+export interface SwarmShutdownResult {
+  success: boolean;
+}
+
+// ============================================================================
+// Dream Background Reflection RPC Types (CLI-3)
+// ============================================================================
+
+export type DreamState =
+  | 'disabled'
+  | 'armed'
+  | 'gathering'
+  | 'reflecting'
+  | 'saving'
+  | 'cooldown';
+export type DreamFocus = 'last-change' | 'repository';
+export type DreamLensId = 'change' | 'user-learning' | 'health' | 'instructions';
+export type DreamConfidence = 'high' | 'medium';
+
+export interface DreamEvidenceAnchor {
+  file: string;
+  line?: number;
+  commitSha?: string;
+}
+
+export interface DreamCycleSummary {
+  startedAt: string;
+  finishedAt: string;
+  interrupted: boolean;
+  savedCount: number;
+  savedIds: string[];
+  focus: DreamFocus;
+  error?: string;
+}
+
+export interface DreamLiveInsight {
+  content: string;
+  confidence?: DreamConfidence;
+  anchors?: DreamEvidenceAnchor[];
+}
+
+export interface DreamSnapshot {
+  state: DreamState;
+  enabled: boolean;
+  idleTimeoutMs: number;
+  isDreaming: boolean;
+  lastActivityAt: number;
+  lastDream?: DreamCycleSummary;
+  totalSavedInSession: number;
+  dreamsToday: number;
+  maxDreamsPerDay: number;
+  unreviewedCount: number;
+  activeLenses: DreamLensId[];
+  activityLog?: string[];
+  liveInsights?: DreamLiveInsight[];
+}
+
+export interface DreamNowResult {
+  summary: DreamCycleSummary | null;
+  snapshot: DreamSnapshot;
+}
+
+export interface DreamReviewParams {
+  includeStale?: boolean;
+  autoExpire?: boolean;
+}
+
+export interface DreamReviewEntry {
+  id: string;
+  content: string;
+  tags: string[];
+  anchors: DreamEvidenceAnchor[];
+  commitSha?: string;
+  confidence?: DreamConfidence;
+  stale: boolean;
+  staleReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DreamReviewResult {
+  entries: DreamReviewEntry[];
+  snapshot: DreamSnapshot;
+}
+
+export interface DreamKeepParams {
+  id: string;
+}
+
+export interface DreamKeepResult {
+  success: boolean;
+  id: string;
+  snapshot: DreamSnapshot;
+}
+
+export type DreamDismissParams = DreamKeepParams;
+export type DreamDismissResult = DreamKeepResult;
+
+export interface DreamPruneResult {
+  expiredCount: number;
+  expiredIds: string[];
+  snapshot: DreamSnapshot;
+}
+
+export interface DreamConfigParams {
+  enabled?: boolean;
+  idleTimeoutMinutes?: number;
+}
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  name?: string;
+  avatarUrl?: string;
+}
+
 export interface GetStateResult {
   status: 'idle' | 'processing' | 'waiting_permission';
   sessionId: string | null;
@@ -2271,6 +2922,7 @@ export interface GetStateResult {
   workspace: string;
   contextPercent: number;
   messageCount: number;
+  authenticatedUser?: AuthenticatedUser;
 }
 
 export interface GetMessagesResult {
@@ -2297,6 +2949,7 @@ export interface AgentStartParams {
   sessionId: string;
   model: string;
   workspace: string;
+  contextPercent?: number;
   timestamp: string;
 }
 
@@ -2336,11 +2989,13 @@ export interface MessageUpdateParams {
 export interface MessageEndParams {
   messageId: string;
   content: string;
+  aborted?: boolean;
   timestamp: string;
 }
 
 export interface ToolStartParams {
   toolId: string;
+  parentToolId?: string;
   toolName: string;
   args: Record<string, unknown>;
   timestamp: string;
@@ -2355,6 +3010,8 @@ export interface ToolUpdateParams {
 
 export interface ToolEndParams {
   toolId: string;
+  parentToolId?: string;
+  interrupted?: boolean;
   toolName: string;
   success: boolean;
   output?: string;
@@ -2379,6 +3036,7 @@ export interface ErrorNotificationParams {
   code: number;
   message: string;
   recoverable: boolean;
+  errorType?: string;
   timestamp: string;
 }
 
@@ -2397,6 +3055,7 @@ export type SDKEvent =
   | ToolStartEvent
   | ToolUpdateEvent
   | ToolEndEvent
+  | StepEndEvent
   | FileModifiedEvent
   | PermissionRequestEvent
   | AutomodeIterationEvent
@@ -2407,10 +3066,25 @@ export type SDKEvent =
   | HookPrePromptEvent
   | HookPostResponseEvent
   | HookSessionErrorEvent
+  | HookRateLimitEvent
   | HookStopEvent
   | HookSessionStartEvent
   | HookSessionEndEvent
+  | HookSubagentStartEvent
+  | HookSubagentProgressEvent
+  | HookSubagentMessageEvent
+  | HookSubagentCancelRequestedEvent
   | HookSubagentStopEvent
+  | HookComputerUseStartEvent
+  | HookComputerUseProgressEvent
+  | HookComputerUseErrorEvent
+  | HookComputerUseStopEvent
+  | HookReviewStartEvent
+  | HookReviewEndEvent
+  | HookReviewPausedEvent
+  | HookReviewFailedEvent
+  | HookReviewCompletedEvent
+  | HookProgramStatusEvent
   | HookPermissionRequestEvent
   | HookNotificationEvent
   | HookContextCompactedEvent
@@ -2420,12 +3094,216 @@ export type SDKEvent =
   | McpInvokeRequestEvent
   | McpToolsChangedEvent
   | LearnProgressEvent
+  | UpdateAvailableEvent
+  | SwarmUpdateEvent
+  | DreamUpdateEvent
+  | ScheduleTriggeredEvent
+  | SkillAttachmentEvent
+  | PeerUpdateEvent
+  | ResourceUpdateEvent
+  | PingEvent
   | UnknownNotificationEvent
   | SessionPeerEvent
   | SessionAwarenessErrorEvent
   | AutoresearchEvent
   | AutoresearchOperationEvent
   | ErrorEvent;
+
+/** Payload emitted by `autohand.updateAvailable`. */
+export interface UpdateAvailableEvent {
+  type: 'update_available';
+  currentVersion: string;
+  latestVersion: string;
+  channel: string;
+  releaseUrl?: string;
+  updateCommand: string;
+}
+
+/** Payload emitted by `autohand.swarmUpdate`. */
+export interface SwarmUpdateEvent {
+  type: 'swarm_update';
+  snapshot: SwarmSnapshot;
+  timestamp: string;
+}
+
+/** Payload emitted by `autohand.dreamUpdate`. */
+export interface DreamUpdateEvent {
+  type: 'dream_update';
+  snapshot: DreamSnapshot;
+  timestamp: string;
+}
+
+/** Payload emitted by `autohand.schedule.triggered`. */
+export interface ScheduleTriggeredEvent {
+  type: 'schedule_triggered';
+  prompt?: string;
+  scheduleId?: string;
+  timestamp: string;
+}
+
+/** Payload emitted by `autohand.skillAttachment`. */
+export interface SkillAttachmentEvent {
+  type: 'skill_attachment';
+  receipt: unknown;
+  timestamp: string;
+}
+
+/** Payload emitted by `autohand.peerUpdate`. */
+export interface PeerUpdateEvent {
+  type: 'peer_update';
+  event: PeerEvent;
+  timestamp: string;
+}
+
+/** Payload emitted by `autohand.resourceUpdate`. */
+export interface ResourceUpdateEvent {
+  type: 'resource_update';
+  event: PeerEvent;
+  timestamp: string;
+}
+
+/** Keepalive heartbeat emitted by `autohand.ping` during long turns. */
+export interface PingEvent {
+  type: 'ping';
+  timestamp?: string;
+}
+
+export type ProgramStatusState =
+  | 'idle'
+  | 'done'
+  | 'error'
+  | 'clear'
+  | 'working'
+  | 'blocked'
+  | (string & Record<never, never>);
+
+export type ProgramStatusKind = 'permission' | 'question' | 'auth' | (string & Record<never, never>);
+
+/** Payload emitted by `autohand.hook.programStatus`. */
+export interface HookProgramStatusEvent {
+  type: 'hook_program_status';
+  state: ProgramStatusState;
+  id?: string;
+  app?: string;
+  title?: string;
+  message?: string;
+  progress?: number;
+  kind?: ProgramStatusKind;
+  timestamp: string;
+}
+
+export interface HookSubagentActivityPayload {
+  subagentId: string;
+  subagentName: string;
+  subagentType: string;
+  parentId?: string;
+  source?: string;
+  status?: string;
+  workspace?: string;
+  activity?: string;
+  message?: string;
+  timestamp: string;
+}
+
+export interface HookSubagentStartEvent extends HookSubagentActivityPayload {
+  type: 'hook_subagent_start';
+}
+
+export interface HookSubagentProgressEvent extends HookSubagentActivityPayload {
+  type: 'hook_subagent_progress';
+}
+
+export interface HookSubagentMessageEvent extends HookSubagentActivityPayload {
+  type: 'hook_subagent_message';
+}
+
+export interface HookSubagentCancelRequestedEvent extends HookSubagentActivityPayload {
+  type: 'hook_subagent_cancel_requested';
+}
+
+export type ComputerUseStatus =
+  | 'running'
+  | 'done'
+  | 'unverified'
+  | 'failed'
+  | 'cancelled'
+  | 'finished'
+  | (string & Record<never, never>);
+
+export interface HookComputerUsePayload {
+  runId: string;
+  status?: ComputerUseStatus;
+  action?: string;
+  tool?: string;
+  toolCallId?: string;
+  success?: boolean;
+  error?: string;
+  duration?: number;
+  toolCallsCount?: number;
+  timestamp: string;
+}
+
+export interface HookComputerUseStartEvent extends HookComputerUsePayload {
+  type: 'hook_computer_use_start';
+}
+
+export interface HookComputerUseProgressEvent extends HookComputerUsePayload {
+  type: 'hook_computer_use_progress';
+}
+
+export interface HookComputerUseErrorEvent extends HookComputerUsePayload {
+  type: 'hook_computer_use_error';
+}
+
+export interface HookComputerUseStopEvent extends HookComputerUsePayload {
+  type: 'hook_computer_use_stop';
+}
+
+export type ReviewHookEventName =
+  | 'review:start'
+  | 'review:end'
+  | 'review:paused'
+  | 'review:failed'
+  | 'review:completed'
+  | (string & Record<never, never>);
+
+export interface HookReviewPayload {
+  sessionId?: string;
+  event: ReviewHookEventName;
+  kind?: string;
+  audience?: string;
+  format?: string;
+  surface?: string;
+  status?: string;
+  target?: string;
+  base?: string;
+  head?: string;
+  focus?: string;
+  duration?: number;
+  success?: boolean;
+  error?: string;
+  timestamp: string;
+}
+
+export interface HookReviewStartEvent extends HookReviewPayload {
+  type: 'hook_review_start';
+}
+
+export interface HookReviewEndEvent extends HookReviewPayload {
+  type: 'hook_review_end';
+}
+
+export interface HookReviewPausedEvent extends HookReviewPayload {
+  type: 'hook_review_paused';
+}
+
+export interface HookReviewFailedEvent extends HookReviewPayload {
+  type: 'hook_review_failed';
+}
+
+export interface HookReviewCompletedEvent extends HookReviewPayload {
+  type: 'hook_review_completed';
+}
 
 /** Raw fallback for a JSON-RPC notification introduced by a newer CLI. */
 export interface UnknownNotificationEvent {
@@ -2539,8 +3417,34 @@ export interface HookSessionErrorEvent {
   timestamp: string;
 }
 
+/**
+ * Emitted when a provider rate limit ends the turn.
+ *
+ * The CLI does not session-retry rate limits — a quota cannot clear inside the
+ * turn — so this fires once, immediately, alongside `hook_session_error`.
+ * `retryAfterMs` is present only when the provider advertised a Retry-After.
+ */
+export interface HookRateLimitEvent {
+  type: 'hook_rate_limit';
+  error: string;
+  code?: string;
+  retryAfterMs?: number;
+  httpStatus?: number;
+  model?: string;
+  provider?: string;
+  timestamp: string;
+}
+
+export type TurnOutcome =
+  | 'completed'
+  | 'failed'
+  | 'interrupted'
+  | 'needs_review'
+  | (string & Record<never, never>);
+
 export interface HookStopEvent {
   type: 'hook_stop';
+  outcome?: TurnOutcome;
   tokensUsed: number;
   tokensUsageStatus?: HookTokenUsageStatus;
   toolCallsCount: number;
@@ -2563,6 +3467,8 @@ export interface HookSessionEndEvent {
 
 export interface HookSubagentStopEvent {
   type: 'hook_subagent_stop';
+  status?: string;
+  reason?: 'iteration_limit' | (string & Record<never, never>);
   subagentId: string;
   subagentName: string;
   subagentType: string;
@@ -2688,13 +3594,14 @@ export interface AgentStartEvent {
   sessionId: string;
   model: string;
   workspace: string;
+  contextPercent?: number;
   timestamp: string;
 }
 
 export interface AgentEndEvent {
   type: 'agent_end';
   sessionId: string;
-  reason: 'completed' | 'aborted' | 'error';
+  reason: 'completed' | 'aborted' | 'stopped' | 'error';
   timestamp: string;
 }
 
@@ -2712,6 +3619,7 @@ export interface TurnEndEvent {
   tokensUsageStatus?: 'actual' | 'unavailable';
   durationMs?: number;
   contextPercent?: number;
+  reason?: 'completed' | 'aborted' | 'stop_condition';
 }
 
 export interface MessageStartEvent {
@@ -2733,12 +3641,14 @@ export interface MessageEndEvent {
   type: 'message_end';
   messageId: string;
   content: string;
+  aborted?: boolean;
   timestamp: string;
 }
 
 export interface ToolStartEvent {
   type: 'tool_start';
   toolId: string;
+  parentToolId?: string;
   toolName: string;
   args: Record<string, unknown>;
   timestamp: string;
@@ -2755,10 +3665,20 @@ export interface ToolUpdateEvent {
 export interface ToolEndEvent {
   type: 'tool_end';
   toolId: string;
+  parentToolId?: string;
+  interrupted?: boolean;
   toolName: string;
   success: boolean;
   output?: string;
   error?: string;
+  timestamp: string;
+}
+
+/** A completed tool step awaiting an optional host stop decision. */
+export interface StepEndEvent {
+  type: 'step_end';
+  stepId: string;
+  step: AgentStep;
   timestamp: string;
 }
 
@@ -2792,6 +3712,7 @@ export interface ErrorEvent {
   code: number;
   message: string;
   recoverable: boolean;
+  errorType?: string;
   timestamp: string;
 }
 
@@ -2867,10 +3788,20 @@ export type HookEvent =
   | 'file-modified'
   | 'stop'
   | 'post-response'
+  | 'program-status'
+  | 'subagent-start'
+  | 'subagent-progress'
+  | 'subagent-message'
+  | 'subagent-cancel-requested'
   | 'subagent-stop'
+  | 'computer-use:start'
+  | 'computer-use:progress'
+  | 'computer-use:error'
+  | 'computer-use:stop'
   | 'permission-request'
   | 'notification'
   | 'session-error'
+  | 'rate-limit'
   // Auto-mode events
   | 'automode:start'
   | 'automode:iteration'
@@ -2931,10 +3862,20 @@ export const HOOK_EVENTS = [
   'file-modified',
   'stop',
   'post-response',
+  'program-status',
+  'subagent-start',
+  'subagent-progress',
+  'subagent-message',
+  'subagent-cancel-requested',
   'subagent-stop',
+  'computer-use:start',
+  'computer-use:progress',
+  'computer-use:error',
+  'computer-use:stop',
   'permission-request',
   'notification',
   'session-error',
+  'rate-limit',
   'automode:start',
   'automode:iteration',
   'automode:checkpoint',
@@ -3250,15 +4191,6 @@ export interface AgentInfo {
   extensionId?: string;
   extensionVersion?: string;
   extensionScope?: 'user' | 'project';
-}
-
-export interface ContextUsage {
-  systemPrompt: number;
-  tools: number;
-  messages: number;
-  mcpTools: number;
-  memoryFiles: number;
-  total: number;
 }
 
 export interface AccountInfo {

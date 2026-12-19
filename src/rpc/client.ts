@@ -21,141 +21,211 @@
  * @internal
  */
 
-import { Transport, type TransportOptions } from '../transport/transport.js';
 import os from 'os';
 import path from 'path';
+import { BoundedRingQueue, FastQueue } from '../transport/line-reader.js';
+import { Transport, type TransportOptions } from '../transport/transport.js';
 import {
   ActiveAgentRegistryReader,
   SessionAwarenessMonitor,
   validateSessionAwarenessTier,
 } from '../session/index.js';
 import type {
-  ActiveAgentRecord,
-  SDKConfig,
-  PromptParams,
-  PromptResult,
   AbortParams,
   AbortResult,
-  ResetResult,
-  PlanModeSetResult,
-  GetStateParams,
-  GetStateResult,
-  GetMessagesParams,
-  GetMessagesResult,
-  BrowserHandoffCreateParams,
-  BrowserHandoffCreateResult,
-  BrowserHandoffAttachParams,
-  BrowserHandoffAttachResult,
-  AutomodeStartParams,
-  AutomodeStartResult,
-  AutomodeStatusResult,
-  AutomodeOperationResult,
+  ActiveAgentRecord,
+  AddHookParams,
+  AddHookResult,
+  AgentEndEvent,
+  AgentStartEvent,
   AutomodeCancelParams,
   AutomodeGetLogParams,
   AutomodeGetLogResult,
-  PermissionDecision,
-  PermissionAcknowledgedParams,
-  PermissionAcknowledgedResult,
-  DirectoryAccessResponseParams,
-  DirectoryAccessResponseResult,
-  DirectoryAccessAcknowledgedParams,
-  DirectoryAccessAcknowledgedResult,
-  ChangesDecisionParams,
-  ChangesDecisionResult,
-  GetHistoryParams,
-  GetHistoryResult,
-  GetSessionParams,
-  GetSessionResult,
-  SessionAttachParams,
-  SessionAttachResult,
-  YoloSetParams,
-  YoloSetResult,
-  McpSetVscodeToolsParams,
-  McpSetVscodeToolsResult,
-  McpInvokeResponseParams,
-  McpInvokeResponseResult,
-  LearnRecommendParams,
-  LearnRecommendResult,
-  LearnUpdateResult,
-  LearnGenerateParams,
-  LearnGenerateResult,
-  GetToolsRegistryResult,
-  SetContextCompactParams,
-  SetContextCompactResult,
-  PermissionResponseParams,
-  SDKEvent,
-  JsonRpcParams,
-  SkillReference,
-  AddHookParams,
-  AddHookResult,
-  RemoveHookParams,
-  RemoveHookResult,
-  ToggleHookParams,
-  ToggleHookResult,
-  TestHookParams,
-  TestHookResult,
-  GetHooksResult,
-  PermissionMode,
-  LegacyPermissionMode,
-  CreateGoalParams,
-  UpdateGoalParams,
-  QueueGoalParams,
-  GoalSnapshotResult,
-  GoalMutationRpcResult,
-  GoalTemplatesResult,
-  AutoresearchStartParams,
-  AutoresearchStartResult,
-  AutoresearchStatusResult,
-  AutoresearchStopResult,
-  AutoresearchHistoryResult,
-  AutoresearchReplayParams,
-  AutoresearchReplayResult,
-  AutoresearchRescoreParams,
-  AutoresearchRescoreResult,
+  AutomodeOperationResult,
+  AutomodeStartParams,
+  AutomodeStartResult,
+  AutomodeStatusResult,
   AutoresearchCompareParams,
   AutoresearchCompareResult,
+  AutoresearchHistoryResult,
+  AutoresearchLifecycleEvent,
+  AutoresearchOperationEvent,
   AutoresearchParetoResult,
   AutoresearchPinParams,
   AutoresearchPinResult,
   AutoresearchPruneParams,
   AutoresearchPruneResult,
-  AutoresearchLifecycleEvent,
-  AutoresearchOperationEvent,
+  AutoresearchReplayParams,
+  AutoresearchReplayResult,
+  AutoresearchRescoreParams,
+  AutoresearchRescoreResult,
+  AutoresearchStartParams,
+  AutoresearchStartResult,
+  AutoresearchStatusResult,
+  AutoresearchStopResult,
+  BrowserCapabilitiesSetParams,
+  BrowserCapabilitiesSetResult,
+  BrowserHandoffAttachParams,
+  BrowserHandoffAttachResult,
+  BrowserHandoffCreateParams,
+  BrowserHandoffCreateResult,
+  ChangesDecisionParams,
+  ChangesDecisionResult,
+  ContextUsage,
+  CreateGoalParams,
+  DirectoryAccessAcknowledgedParams,
+  DirectoryAccessAcknowledgedResult,
+  DirectoryAccessResponseParams,
+  DirectoryAccessResponseResult,
+  DreamConfigParams,
+  DreamDismissParams,
+  DreamDismissResult,
+  DreamKeepParams,
+  DreamKeepResult,
+  DreamNowResult,
+  DreamPruneResult,
+  DreamReviewParams,
+  DreamReviewResult,
+  DreamSnapshot,
+  ErrorEvent,
+  GetHistoryParams,
+  GetHistoryResult,
+  GetHooksResult,
+  GetMessagesParams,
+  GetMessagesResult,
+  GetSessionParams,
+  GetSessionResult,
   GetSkillsRegistryParams,
   GetSkillsRegistryResult,
+  GetStateParams,
+  GetStateResult,
+  GetToolsRegistryResult,
+  GoalMutationRpcResult,
+  GoalSnapshotResult,
+  GoalTemplatesResult,
   InstallSkillParams,
   InstallSkillResult,
+  JsonRpcParams,
+  JsonRpcProtocolError,
+  LearnGenerateParams,
+  LearnGenerateResult,
+  LearnRecommendParams,
+  LearnRecommendResult,
+  LearnUpdateResult,
+  LegacyPermissionMode,
+  McpGetServerConfigsResult,
+  McpInvokeResponseParams,
+  McpInvokeResponseResult,
   McpListServersResult,
   McpListToolsParams,
   McpListToolsResult,
-  McpGetServerConfigsResult,
+  McpSetVscodeToolsParams,
+  McpSetVscodeToolsResult,
+  MessageEndEvent,
+  MessageUpdateEvent,
+  PermissionAcknowledgedParams,
+  PermissionAcknowledgedResult,
+  PermissionDecision,
+  PermissionMode,
+  PermissionRequestEvent,
+  PermissionResponseParams,
+  PlanModeSetResult,
+  PromptResult,
+  QueueGoalParams,
+  RemoveHookParams,
+  RemoveHookResult,
+  ResetResult,
+  RpcPromptParams,
+  SDKConfig,
+  SDKEvent,
+  SessionAttachParams,
+  SessionAttachResult,
+  SetContextCompactParams,
+  SetContextCompactResult,
+  SkillReference,
+  StepDecisionParams,
+  StepDecisionResult,
+  SwarmActionParams,
+  SwarmActionResult,
+  SwarmBoardPost,
+  SwarmDiffParams,
+  SwarmDiffResult,
+  SwarmMergeParams,
+  SwarmMergeResult,
+  SwarmPostParams,
+  SwarmShutdownResult,
+  SwarmSnapshot,
+  SwarmStartParams,
+  TestHookParams,
+  TestHookResult,
+  ToggleHookParams,
+  ToggleHookResult,
+  ToolEndEvent,
+  ToolStartEvent,
+  TurnEndEvent,
+  UpdateGoalParams,
+  WireNotification,
+  YoloSetParams,
+  YoloSetResult,
 } from '../types/index.js';
-import { detectProviderFromModel, validateProviderConfig, getSkillName, getSkillPath } from '../types/index.js';
+import {
+  detectProviderFromModel,
+  getSkillName,
+  getSkillPath,
+  validateProviderConfig,
+} from '../types/index.js';
 import { validateSessionControlRpcResult } from '../validation/session-control-rpc-results.js';
 import { validateExtensionRpcResult } from '../validation/extension-rpc-results.js';
+import {
+  parseStepEndEvent,
+  validateStepDecisionResult,
+} from '../validation/step-control.js';
 import {
   parseAutomodeCompleteEvent,
   parseAutomodeErrorEvent,
   parseAutomodeIterationEvent,
-  parseHookPreToolEvent,
-  parseHookPostToolEvent,
-  parseHookFileModifiedEvent,
-  parseHookPrePromptEvent,
-  parseHookPostResponseEvent,
-  parseHookSessionErrorEvent,
-  parseHookStopEvent,
-  parseHookSessionStartEvent,
-  parseHookSessionEndEvent,
-  parseHookSubagentStopEvent,
-  parseHookPermissionRequestEvent,
-  parseHookNotificationEvent,
+  parseDreamUpdateEvent,
+  parseHookComputerUseErrorEvent,
+  parseHookComputerUseProgressEvent,
+  parseHookComputerUseStartEvent,
+  parseHookComputerUseStopEvent,
   parseHookContextCompactedEvent,
+  parseHookContextCriticalEvent,
   parseHookContextOverflowEvent,
   parseHookContextWarningEvent,
-  parseHookContextCriticalEvent,
+  parseHookFileModifiedEvent,
+  parseHookNotificationEvent,
+  parseHookPermissionRequestEvent,
+  parseHookPostResponseEvent,
+  parseHookPostToolEvent,
+  parseHookPrePromptEvent,
+  parseHookPreToolEvent,
+  parseHookProgramStatusEvent,
+  parseHookRateLimitEvent,
+  parseHookReviewCompletedEvent,
+  parseHookReviewEndEvent,
+  parseHookReviewFailedEvent,
+  parseHookReviewPausedEvent,
+  parseHookReviewStartEvent,
+  parseHookSessionEndEvent,
+  parseHookSessionErrorEvent,
+  parseHookSessionStartEvent,
+  parseHookStopEvent,
+  parseHookSubagentCancelRequestedEvent,
+  parseHookSubagentMessageEvent,
+  parseHookSubagentProgressEvent,
+  parseHookSubagentStartEvent,
+  parseHookSubagentStopEvent,
+  parseLearnProgressEvent,
   parseMcpInvokeRequestEvent,
   parseMcpToolsChangedEvent,
-  parseLearnProgressEvent,
+  parsePeerUpdateEvent,
+  parsePingEvent,
+  parseResourceUpdateEvent,
+  parseScheduleTriggeredEvent,
+  parseSkillAttachmentEvent,
+  parseSwarmUpdateEvent,
+  parseUpdateAvailableEvent,
 } from '../validation/extension-notifications.js';
 
 function scopedDecision(
@@ -210,54 +280,156 @@ function toGoalRpcParams(
   return rpcParams;
 }
 
+function assertNonBlank(value: string, fieldName: string): void {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new TypeError(`${fieldName} must be a non-empty string.`);
+  }
+}
+
+export function normalizeContextUsage(raw: unknown): ContextUsage {
+  const record = typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : {};
+  const num = (value: unknown, fallback = 0): number =>
+    typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+  const systemPrompt = num(record.systemPrompt);
+  const tools = num(record.tools);
+  const messages = num(record.messages);
+  const mcpTools = num(record.mcpTools);
+  const memoryFiles = num(record.memoryFiles);
+  const total = typeof record.total === 'number' && Number.isFinite(record.total)
+    ? record.total
+    : typeof record.tokens === 'number' && Number.isFinite(record.tokens)
+      ? record.tokens
+      : systemPrompt + tools + messages + mcpTools + memoryFiles;
+
+  const contextWindow = typeof record.contextWindow === 'number' && Number.isFinite(record.contextWindow)
+    ? record.contextWindow
+    : typeof record.limit === 'number' && Number.isFinite(record.limit)
+      ? record.limit
+      : undefined;
+
+  const usagePercent = typeof record.usagePercent === 'number' && Number.isFinite(record.usagePercent)
+    ? record.usagePercent
+    : typeof record.percentage === 'number' && Number.isFinite(record.percentage)
+      ? record.percentage <= 1 ? record.percentage * 100 : record.percentage
+      : contextWindow !== undefined && contextWindow > 0
+        ? (total / contextWindow) * 100
+        : undefined;
+
+  const isWarning = typeof record.isWarning === 'boolean'
+    ? record.isWarning
+    : typeof record.warning === 'boolean'
+      ? record.warning
+      : undefined;
+
+  const isCritical = typeof record.isCritical === 'boolean'
+    ? record.isCritical
+    : undefined;
+
+  const percentage = typeof record.percentage === 'number' && Number.isFinite(record.percentage)
+    ? record.percentage
+    : usagePercent !== undefined
+      ? Number((usagePercent / 100).toPrecision(12))
+      : 0;
+
+  const normalized: ContextUsage = {
+    systemPrompt,
+    tools,
+    messages,
+    mcpTools,
+    memoryFiles,
+    total,
+    tokens: typeof record.tokens === 'number' && Number.isFinite(record.tokens) ? record.tokens : total,
+    limit: typeof record.limit === 'number' && Number.isFinite(record.limit) ? record.limit : (contextWindow ?? 0),
+    percentage,
+    warning: typeof record.warning === 'boolean' ? record.warning : (isWarning ?? false),
+  };
+
+  if (contextWindow !== undefined) normalized.contextWindow = contextWindow;
+  if (usagePercent !== undefined) normalized.usagePercent = usagePercent;
+  if (isWarning !== undefined) normalized.isWarning = isWarning;
+  if (isCritical !== undefined) normalized.isCritical = isCritical;
+
+  return normalized;
+}
+
 type EventWaiter = (result: IteratorResult<SDKEvent>) => void;
 
 interface EventSubscriber {
-  queue: SDKEvent[];
-  waiters: EventWaiter[];
+  queue: BoundedRingQueue<SDKEvent>;
+  waiters: FastQueue<EventWaiter>;
   closed: boolean;
 }
 
 const MAX_EVENT_BACKLOG = 1_024;
 
+const HOOK_NOTIFICATION_PARSERS: ReadonlyArray<readonly [
+  method: string,
+  parser: (params: unknown) => SDKEvent | undefined,
+]> = [
+  ['autohand.updateAvailable', parseUpdateAvailableEvent],
+  ['autohand.swarmUpdate', parseSwarmUpdateEvent],
+  ['autohand.dreamUpdate', parseDreamUpdateEvent],
+  ['autohand.schedule.triggered', parseScheduleTriggeredEvent],
+  ['autohand.skillAttachment', parseSkillAttachmentEvent],
+  ['autohand.peerUpdate', parsePeerUpdateEvent],
+  ['autohand.resourceUpdate', parseResourceUpdateEvent],
+  ['autohand.ping', parsePingEvent],
+  ['autohand.hook.programStatus', parseHookProgramStatusEvent],
+  ['autohand.hook.preTool', parseHookPreToolEvent],
+  ['autohand.hook.postTool', parseHookPostToolEvent],
+  ['autohand.hook.fileModified', parseHookFileModifiedEvent],
+  ['autohand.hook.prePrompt', parseHookPrePromptEvent],
+  ['autohand.hook.postResponse', parseHookPostResponseEvent],
+  ['autohand.hook.sessionError', parseHookSessionErrorEvent],
+  ['autohand.hook.rateLimit', parseHookRateLimitEvent],
+  ['autohand.hook.stop', parseHookStopEvent],
+  ['autohand.hook.sessionStart', parseHookSessionStartEvent],
+  ['autohand.hook.sessionEnd', parseHookSessionEndEvent],
+  ['autohand.hook.subagentStart', parseHookSubagentStartEvent],
+  ['autohand.hook.subagentProgress', parseHookSubagentProgressEvent],
+  ['autohand.hook.subagentMessage', parseHookSubagentMessageEvent],
+  ['autohand.hook.subagentCancelRequested', parseHookSubagentCancelRequestedEvent],
+  ['autohand.hook.subagentStop', parseHookSubagentStopEvent],
+  ['autohand.hook.computerUseStart', parseHookComputerUseStartEvent],
+  ['autohand.hook.computerUseProgress', parseHookComputerUseProgressEvent],
+  ['autohand.hook.computerUseError', parseHookComputerUseErrorEvent],
+  ['autohand.hook.computerUseStop', parseHookComputerUseStopEvent],
+  ['autohand.hook.reviewStart', parseHookReviewStartEvent],
+  ['autohand.hook.reviewEnd', parseHookReviewEndEvent],
+  ['autohand.hook.reviewPaused', parseHookReviewPausedEvent],
+  ['autohand.hook.reviewFailed', parseHookReviewFailedEvent],
+  ['autohand.hook.reviewCompleted', parseHookReviewCompletedEvent],
+  ['autohand.hook.permissionRequest', parseHookPermissionRequestEvent],
+  ['autohand.hook.notification', parseHookNotificationEvent],
+  ['autohand.hook.contextCompacted', parseHookContextCompactedEvent],
+  ['autohand.hook.contextOverflow', parseHookContextOverflowEvent],
+  ['autohand.hook.contextWarning', parseHookContextWarningEvent],
+  ['autohand.hook.contextCritical', parseHookContextCriticalEvent],
+];
+
 export class RPCClient {
   private transport: Transport;
   private readonly sessionAwareness: SessionAwarenessMonitor;
-  private eventBacklog: SDKEvent[] = [];
-  private eventSubscribers = new Set<EventSubscriber>();
+  private readonly eventBacklog = new BoundedRingQueue<SDKEvent>(MAX_EVENT_BACKLOG);
+  private readonly eventSubscribers = new Set<EventSubscriber>();
   private eventStreamsClosed = false;
 
   /**
    * Create a new RPCClient instance
    * 
    * @param config - Configuration options for the client
-   * @param config.cwd - Working directory for the CLI
-   * @param config.cliPath - Path to CLI binary (auto-detected if not provided)
-   * @param config.debug - Enable debug logging
-   * @param config.timeout - Request timeout in milliseconds
-   * @param config.autoMode - Enable auto-mode for autonomous execution
-   * @param config.unrestricted - Run in unrestricted mode
-   * @param config.autoSkill - Enable auto-skill for automatic skill selection
-   * @param config.autoCommit - Enable auto-commit with LLM-generated message
-   * @param config.contextCompact - Enable context compaction
-   * @param config.maxIterations - Max auto-mode iterations
-   * @param config.maxRuntime - Max runtime in minutes
-   * @param config.maxCost - Max API cost in dollars
-   * @param config.sysPrompt - System prompt (inline string or file path)
-   * @param config.appendSysPrompt - Append to system prompt
-   * @param config.model - Model to use
-   * @param config.temperature - Sampling temperature
-   * @param config.yolo - Auto-approve tool calls matching pattern
-   * @param config.yoloTimeout - Timeout in seconds for auto-approve mode
-   * @param config.addDir - Additional directories to add to workspace
-   * @param config.extraArgs - Additional CLI arguments
    */
   constructor(config: SDKConfig = {}) {
     if (config.sessions?.awareness !== undefined) {
       validateSessionAwarenessTier(config.sessions.awareness);
     }
     // Detect provider from model ID if not explicitly set
-    const detectedProvider = config.model !== undefined ? detectProviderFromModel(config.model) : undefined;
+    const detectedProvider = config.model !== undefined
+      ? detectProviderFromModel(config.model)
+      : undefined;
     const provider = config.provider ?? detectedProvider;
 
     // Validate provider-specific configuration if provider is set
@@ -267,46 +439,92 @@ export class RPCClient {
 
     // Process skills - extract names from file paths and resolve references
     const skillSettings = Array.isArray(config.skills) ? undefined : config.skills;
-    const skillRefs: SkillReference[] = config.skillRefs ?? (Array.isArray(config.skills) ? config.skills : skillSettings?.skills) ?? [];
+    const skillRefs: SkillReference[] = config.skillRefs
+      ?? (Array.isArray(config.skills) ? config.skills : skillSettings?.skills)
+      ?? [];
     const processedSkills: string[] = [];
     const skillFilesToCopy: string[] = [];
 
-    for (const ref of skillRefs) {
+    for (let i = 0; i < skillRefs.length; i += 1) {
+      const ref = skillRefs[i];
+      if (ref === undefined) continue;
       const name = getSkillName(ref);
-      const path = getSkillPath(ref);
-      if (path !== undefined) {
-        // File path detected - queue for copying
-        skillFilesToCopy.push(path);
+      const skillPath = getSkillPath(ref);
+      if (skillPath !== undefined) {
+        skillFilesToCopy.push(skillPath);
       }
       processedSkills.push(name);
     }
 
     const transportOptions: TransportOptions = {};
 
+    if (config.runSettings !== undefined) transportOptions.runSettings = config.runSettings;
+    if (config.sdkSettingsVersion !== undefined) {
+      transportOptions.sdkSettingsVersion = config.sdkSettingsVersion;
+    }
+    if (config.features !== undefined) transportOptions.features = config.features;
     if (config.cwd !== undefined) transportOptions.cwd = config.cwd;
     if (config.cliPath !== undefined) transportOptions.cliPath = config.cliPath;
     if (config.debug !== undefined) transportOptions.debug = config.debug;
     if (config.timeout !== undefined) transportOptions.timeout = config.timeout;
     if (config.autoMode !== undefined) transportOptions.autoMode = config.autoMode;
     if (config.unrestricted !== undefined) transportOptions.unrestricted = config.unrestricted;
+    if (config.restricted !== undefined) transportOptions.restricted = config.restricted;
+    if (config.plan !== undefined) transportOptions.plan = config.plan;
     if (config.autoSkill !== undefined) transportOptions.autoSkill = config.autoSkill;
     if (skillSettings?.autoSkill !== undefined) transportOptions.autoSkill = skillSettings.autoSkill;
     if (config.autoCommit !== undefined) transportOptions.autoCommit = config.autoCommit;
     if (config.contextCompact !== undefined) transportOptions.contextCompact = config.contextCompact;
-    if (config.context?.contextCompact !== undefined) transportOptions.contextCompact = config.context.contextCompact;
+    if (config.context?.contextCompact !== undefined) {
+      transportOptions.contextCompact = config.context.contextCompact;
+    }
     if (config.maxIterations !== undefined) transportOptions.maxIterations = config.maxIterations;
     if (config.maxRuntime !== undefined) transportOptions.maxRuntime = config.maxRuntime;
+    if (config.maxRequests !== undefined) transportOptions.maxRequests = config.maxRequests;
+    if (config.maxDuration !== undefined) transportOptions.maxDuration = config.maxDuration;
+    if (config.maxDurationSeconds !== undefined) {
+      transportOptions.maxDurationSeconds = config.maxDurationSeconds;
+    }
     if (config.maxCost !== undefined) transportOptions.maxCost = config.maxCost;
     if (config.bare !== undefined) transportOptions.bare = config.bare;
+    if (config.daemon !== undefined) transportOptions.daemon = config.daemon;
+    if (config.noDaemon !== undefined) transportOptions.noDaemon = config.noDaemon;
+    if (config.offline !== undefined) transportOptions.offline = config.offline;
+    if (config.worktree !== undefined) transportOptions.worktree = config.worktree;
+    if (config.clientContext !== undefined) transportOptions.clientContext = config.clientContext;
+    if (config.allowedTools !== undefined) transportOptions.allowedTools = config.allowedTools;
+    if (config.disallowedTools !== undefined) {
+      transportOptions.disallowedTools = config.disallowedTools;
+    }
+    if (config.searchEngine !== undefined) transportOptions.searchEngine = config.searchEngine;
+    if (config.profile !== undefined) transportOptions.profile = config.profile;
+    if (config.set !== undefined) transportOptions.set = config.set;
+    if (config.configOverrides !== undefined) {
+      transportOptions.configOverrides = config.configOverrides;
+    }
+    if (config.settingOverrides !== undefined) {
+      transportOptions.settingOverrides = config.settingOverrides;
+    }
+    if (config.dream !== undefined) transportOptions.dream = config.dream;
+    if (config.browser !== undefined) transportOptions.browser = config.browser;
+    if (config.syncSettings !== undefined) transportOptions.syncSettings = config.syncSettings;
     if (config.idleLogout !== undefined) transportOptions.idleLogout = config.idleLogout;
     if (config.fork !== undefined) transportOptions.fork = config.fork;
     if (config.displayLanguage !== undefined) transportOptions.displayLanguage = config.displayLanguage;
     if (config.sysPrompt !== undefined) transportOptions.sysPrompt = config.sysPrompt;
     if (config.systemPrompt !== undefined) transportOptions.sysPrompt = config.systemPrompt;
-    if (config.systemPromptFile !== undefined) transportOptions.systemPromptFile = config.systemPromptFile;
-    if (config.appendSysPrompt !== undefined) transportOptions.appendSysPrompt = config.appendSysPrompt;
-    if (config.appendSystemPrompt !== undefined) transportOptions.appendSysPrompt = config.appendSystemPrompt;
-    if (config.appendSystemPromptFile !== undefined) transportOptions.appendSystemPromptFile = config.appendSystemPromptFile;
+    if (config.systemPromptFile !== undefined) {
+      transportOptions.systemPromptFile = config.systemPromptFile;
+    }
+    if (config.appendSysPrompt !== undefined) {
+      transportOptions.appendSysPrompt = config.appendSysPrompt;
+    }
+    if (config.appendSystemPrompt !== undefined) {
+      transportOptions.appendSysPrompt = config.appendSystemPrompt;
+    }
+    if (config.appendSystemPromptFile !== undefined) {
+      transportOptions.appendSystemPromptFile = config.appendSystemPromptFile;
+    }
     if (config.mcpConfig !== undefined) transportOptions.mcpConfig = config.mcpConfig;
     if (config.agents !== undefined) transportOptions.agents = config.agents;
     if (config.pluginDir !== undefined) transportOptions.pluginDir = config.pluginDir;
@@ -314,7 +532,9 @@ export class RPCClient {
     if (config.temperature !== undefined) transportOptions.temperature = config.temperature;
     if (config.yolo !== undefined) transportOptions.yolo = config.yolo;
     if (config.yoloTimeout !== undefined) transportOptions.yoloTimeout = config.yoloTimeout;
-    if (config.additionalDirectories !== undefined) transportOptions.addDir = config.additionalDirectories;
+    if (config.additionalDirectories !== undefined) {
+      transportOptions.addDir = config.additionalDirectories;
+    }
     if (config.addDir !== undefined) transportOptions.addDir = config.addDir;
     if (config.extraArgs !== undefined) transportOptions.extraArgs = config.extraArgs;
     if (config.sessions?.awareness !== undefined) {
@@ -322,33 +542,105 @@ export class RPCClient {
     }
     if (config.persistSession !== undefined) transportOptions.persistSession = config.persistSession;
     if (config.session?.persist !== undefined) transportOptions.persistSession = config.session.persist;
-    if (config.session?.persistSession !== undefined) transportOptions.persistSession = config.session.persistSession;
+    if (config.session?.persistSession !== undefined) {
+      transportOptions.persistSession = config.session.persistSession;
+    }
+    if (config.ephemeral !== undefined) transportOptions.ephemeral = config.ephemeral;
+    if (config.session?.ephemeral !== undefined) {
+      transportOptions.ephemeral = config.session.ephemeral;
+    }
     if (config.sessionId !== undefined) transportOptions.sessionId = config.sessionId;
-    if (config.session?.sessionId !== undefined) transportOptions.sessionId = config.session.sessionId;
+    if (config.session?.sessionId !== undefined) {
+      transportOptions.sessionId = config.session.sessionId;
+    }
+    if (config.sdkSessionReference !== undefined) {
+      transportOptions.sdkSessionReference = config.sdkSessionReference;
+    }
+    if (config.session?.sdkSessionReference !== undefined) {
+      transportOptions.sdkSessionReference = config.session.sdkSessionReference;
+    }
+    if (config.sdkResumeLast !== undefined) transportOptions.sdkResumeLast = config.sdkResumeLast;
+    if (config.session?.sdkResumeLast !== undefined) {
+      transportOptions.sdkResumeLast = config.session.sdkResumeLast;
+    }
     if (config.resume !== undefined) transportOptions.resume = config.resume;
     if (config.session?.resume !== undefined) transportOptions.resume = config.session.resume;
     if (config.continue !== undefined) transportOptions.continue = config.continue;
     if (config.session?.continue !== undefined) transportOptions.continue = config.session.continue;
-    if (config.session?.sessionPath !== undefined) transportOptions.sessionPath = config.session.sessionPath;
-    if (config.session?.autoSaveInterval !== undefined) transportOptions.autoSaveInterval = config.session.autoSaveInterval;
-    if (config.agentsMd?.enabled !== undefined) transportOptions.agentsMdEnable = config.agentsMd.enabled;
-    if (config.agentsMd?.enable !== undefined) transportOptions.agentsMdEnable = config.agentsMd.enable;
-    if (config.agentsMd?.createDefault !== undefined) transportOptions.agentsMdCreate = config.agentsMd.createDefault;
-    if (config.agentsMd?.create !== undefined) transportOptions.agentsMdCreate = config.agentsMd.create;
+    if (config.session?.sessionPath !== undefined) {
+      transportOptions.sessionPath = config.session.sessionPath;
+    }
+    if (config.session?.autoSaveInterval !== undefined) {
+      transportOptions.autoSaveInterval = config.session.autoSaveInterval;
+    }
+    if (config.agentsMd?.enabled !== undefined) {
+      transportOptions.agentsMdEnable = config.agentsMd.enabled;
+    }
+    if (config.agentsMd?.enable !== undefined) {
+      transportOptions.agentsMdEnable = config.agentsMd.enable;
+    }
+    if (config.agentsMd?.createDefault !== undefined) {
+      transportOptions.agentsMdCreate = config.agentsMd.createDefault;
+    }
+    if (config.agentsMd?.create !== undefined) {
+      transportOptions.agentsMdCreate = config.agentsMd.create;
+    }
     if (config.agentsMd?.path !== undefined) transportOptions.agentsMdPath = config.agentsMd.path;
-    if (config.agentsMd?.autoUpdate !== undefined) transportOptions.agentsMdAutoUpdate = config.agentsMd.autoUpdate;
+    if (config.agentsMd?.autoUpdate !== undefined) {
+      transportOptions.agentsMdAutoUpdate = config.agentsMd.autoUpdate;
+    }
     if (config.context?.maxTokens !== undefined) transportOptions.maxTokens = config.context.maxTokens;
-    if (config.context?.compactThreshold !== undefined) transportOptions.compressionThreshold = config.context.compactThreshold;
-    if (config.context?.compressionThreshold !== undefined) transportOptions.compressionThreshold = config.context.compressionThreshold;
-    if (config.context?.summarizationThreshold !== undefined) transportOptions.summarizationThreshold = config.context.summarizationThreshold;
+    if (config.context?.compactThreshold !== undefined) {
+      transportOptions.compressionThreshold = config.context.compactThreshold;
+    }
+    if (config.context?.compressionThreshold !== undefined) {
+      transportOptions.compressionThreshold = config.context.compressionThreshold;
+    }
+    if (config.context?.summarizationThreshold !== undefined) {
+      transportOptions.summarizationThreshold = config.context.summarizationThreshold;
+    }
     if (processedSkills.length > 0) transportOptions.skills = processedSkills;
     if (skillFilesToCopy.length > 0) transportOptions.skillFiles = skillFilesToCopy;
     if (skillSettings?.sources !== undefined) transportOptions.skillSources = skillSettings.sources;
-    if (skillSettings?.installMissing !== undefined) transportOptions.installMissingSkills = skillSettings.installMissing;
+    if (skillSettings?.installMissing !== undefined) {
+      transportOptions.installMissingSkills = skillSettings.installMissing;
+    }
     if (provider !== undefined) transportOptions.provider = provider;
     if (config.apiKey !== undefined) transportOptions.apiKey = config.apiKey;
     if (config.baseUrl !== undefined) transportOptions.baseUrl = config.baseUrl;
     if (config.autohandAIPlan !== undefined) transportOptions.autohandAIPlan = config.autohandAIPlan;
+    const reasoningEffort = config.reasoningEffort ?? config.effort;
+    if (reasoningEffort !== undefined) transportOptions.reasoningEffort = reasoningEffort;
+    if (config.openaiAuthMode !== undefined) transportOptions.openaiAuthMode = config.openaiAuthMode;
+    if (config.chatgptAccessToken !== undefined) {
+      transportOptions.chatgptAccessToken = config.chatgptAccessToken;
+    }
+    if (config.chatgptAccountId !== undefined) {
+      transportOptions.chatgptAccountId = config.chatgptAccountId;
+    }
+    if (config.xaiAuthMode !== undefined) transportOptions.xaiAuthMode = config.xaiAuthMode;
+    if (config.bedrockApiMode !== undefined) transportOptions.bedrockApiMode = config.bedrockApiMode;
+    if (config.bedrockAuthMode !== undefined) {
+      transportOptions.bedrockAuthMode = config.bedrockAuthMode;
+    }
+    if (config.bedrockRegion !== undefined) transportOptions.bedrockRegion = config.bedrockRegion;
+    if (config.azureAuthMethod !== undefined) {
+      transportOptions.azureAuthMethod = config.azureAuthMethod;
+    }
+    if (config.azureTenantId !== undefined) transportOptions.azureTenantId = config.azureTenantId;
+    if (config.azureClientId !== undefined) transportOptions.azureClientId = config.azureClientId;
+    if (config.azureClientSecret !== undefined) {
+      transportOptions.azureClientSecret = config.azureClientSecret;
+    }
+    if (config.azureResourceName !== undefined) {
+      transportOptions.azureResourceName = config.azureResourceName;
+    }
+    if (config.azureDeploymentName !== undefined) {
+      transportOptions.azureDeploymentName = config.azureDeploymentName;
+    }
+    if (config.azureApiVersion !== undefined) {
+      transportOptions.azureApiVersion = config.azureApiVersion;
+    }
     if (config.port !== undefined) transportOptions.port = config.port;
     if (config.env !== undefined) transportOptions.env = config.env;
     if (config.envVars !== undefined) transportOptions.envVars = config.envVars;
@@ -378,8 +670,22 @@ export class RPCClient {
       this.closeEventStreams();
     });
 
-    // Register notification handlers
     this.setupNotificationHandlers();
+  }
+
+  /** Observe every raw JSON-RPC notification without replacing typed handlers. */
+  onNotification(callback: (notification: WireNotification) => void): () => void {
+    return this.transport.observeNotifications(callback);
+  }
+
+  /** Return any pre-flight `id: null` JSON-RPC error emitted by the CLI process. */
+  getLastProtocolError(): JsonRpcProtocolError | null {
+    return this.transport.getLastProtocolError();
+  }
+
+  /** Drain stdout and return any pre-flight `id: null` JSON-RPC error emitted by the CLI process. */
+  async awaitProtocolError(): Promise<JsonRpcProtocolError | null> {
+    return this.transport.awaitProtocolError();
   }
 
   /**
@@ -412,8 +718,19 @@ export class RPCClient {
    * @param params - Prompt parameters including message and context
    * @returns Result indicating success
    */
-  async prompt(params: PromptParams): Promise<PromptResult> {
+  async prompt(params: RpcPromptParams): Promise<PromptResult> {
     return this.transport.request('autohand.prompt', params) as Promise<PromptResult>;
+  }
+
+  /**
+   * Resolve a CLI tool-step boundary requested by a stopWhen-controlled prompt.
+   */
+  async stepDecision(params: StepDecisionParams): Promise<StepDecisionResult> {
+    const result = await this.transport.request(
+      'autohand.stepDecision',
+      params
+    );
+    return validateStepDecisionResult(result);
   }
 
   /**
@@ -463,6 +780,17 @@ export class RPCClient {
     return this.transport.request('autohand.getMessages', params) as Promise<GetMessagesResult>;
   }
 
+  /** Negotiate browser extension tool capabilities with the CLI. */
+  async setBrowserCapabilities(
+    params: BrowserCapabilitiesSetParams
+  ): Promise<BrowserCapabilitiesSetResult> {
+    const result = await this.transport.request(
+      'autohand.browserCapabilities.set',
+      params
+    );
+    return validateExtensionRpcResult('autohand.browserCapabilities.set', result);
+  }
+
   /**
    * Create a one-time browser handoff for the active session.
    */
@@ -498,6 +826,102 @@ export class RPCClient {
       {}
     );
     return validateSessionControlRpcResult('autohand.browserHandoff.attachLatest', result);
+  }
+
+  // ============================================================================
+  // Swarm Orchestration RPCs
+  // ============================================================================
+
+  /** Get the current swarm snapshot, roster, board, and token/cost budgets. */
+  async getSwarmStatus(): Promise<SwarmSnapshot> {
+    const result = await this.transport.request('autohand.swarm.status', {});
+    return validateExtensionRpcResult('autohand.swarm.status', result);
+  }
+
+  /** Start a swarm session in the CLI. */
+  async startSwarm(params: SwarmStartParams = {}): Promise<SwarmSnapshot> {
+    const result = await this.transport.request('autohand.swarm.start', params);
+    return validateExtensionRpcResult('autohand.swarm.start', result);
+  }
+
+  /** Execute a swarm roster/plan/lifecycle action. */
+  async swarmAction(params: SwarmActionParams): Promise<SwarmActionResult> {
+    const result = await this.transport.request('autohand.swarm.action', params);
+    return validateExtensionRpcResult('autohand.swarm.action', result);
+  }
+
+  /** Post a message to the swarm board. */
+  async postSwarm(params: SwarmPostParams): Promise<SwarmBoardPost> {
+    assertNonBlank(params.body, 'Swarm post body');
+    const result = await this.transport.request('autohand.swarm.post', params);
+    return validateExtensionRpcResult('autohand.swarm.post', result);
+  }
+
+  /** Inspect workspace diffs for one or all swarm workers. */
+  async diffSwarm(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
+    const result = await this.transport.request('autohand.swarm.diff', params);
+    return validateExtensionRpcResult('autohand.swarm.diff', result);
+  }
+
+  /** Merge a swarm worker's isolated workspace changes into the coordinator workspace. */
+  async mergeSwarm(params: SwarmMergeParams): Promise<SwarmMergeResult> {
+    assertNonBlank(params.name, 'Swarm worker name');
+    const result = await this.transport.request('autohand.swarm.merge', params);
+    return validateExtensionRpcResult('autohand.swarm.merge', result);
+  }
+
+  /** Shut down the active swarm and clean up isolated worker workspaces. */
+  async shutdownSwarm(): Promise<SwarmShutdownResult> {
+    const result = await this.transport.request('autohand.swarm.shutdown', {});
+    return validateExtensionRpcResult('autohand.swarm.shutdown', result);
+  }
+
+  // ============================================================================
+  // Dream Background Reflection RPCs
+  // ============================================================================
+
+  /** Inspect background dream reflection state and metrics. */
+  async getDreamStatus(): Promise<DreamSnapshot> {
+    const result = await this.transport.request('autohand.dream.status', {});
+    return validateExtensionRpcResult('autohand.dream.status', result);
+  }
+
+  /** Trigger an immediate dream reflection cycle. */
+  async dreamNow(): Promise<DreamNowResult> {
+    const result = await this.transport.request('autohand.dream.now', {});
+    return validateExtensionRpcResult('autohand.dream.now', result);
+  }
+
+  /** List unreviewed (and optionally stale) dream reflection insights. */
+  async reviewDreams(params: DreamReviewParams = {}): Promise<DreamReviewResult> {
+    const result = await this.transport.request('autohand.dream.review', params);
+    return validateExtensionRpcResult('autohand.dream.review', result);
+  }
+
+  /** Accept and retain a dream reflection entry by ID. */
+  async keepDream(params: DreamKeepParams): Promise<DreamKeepResult> {
+    assertNonBlank(params.id, 'Dream entry id');
+    const result = await this.transport.request('autohand.dream.keep', params);
+    return validateExtensionRpcResult('autohand.dream.keep', result);
+  }
+
+  /** Dismiss a dream reflection entry by ID. */
+  async dismissDream(params: DreamDismissParams): Promise<DreamDismissResult> {
+    assertNonBlank(params.id, 'Dream entry id');
+    const result = await this.transport.request('autohand.dream.dismiss', params);
+    return validateExtensionRpcResult('autohand.dream.dismiss', result);
+  }
+
+  /** Prune expired dream reflection entries. */
+  async pruneDreams(): Promise<DreamPruneResult> {
+    const result = await this.transport.request('autohand.dream.prune', {});
+    return validateExtensionRpcResult('autohand.dream.prune', result);
+  }
+
+  /** Update dream reflection enablement or idle timeout. */
+  async configureDream(params: DreamConfigParams): Promise<DreamSnapshot> {
+    const result = await this.transport.request('autohand.dream.config', params);
+    return validateExtensionRpcResult('autohand.dream.config', result);
   }
 
   /**
@@ -839,12 +1263,13 @@ export class RPCClient {
   }
 
   /**
-   * Get context usage
+   * Get context usage breakdown
    * 
-   * @returns Context usage breakdown
+   * @returns Normalized CLI-3 context usage breakdown (with legacy aliases populated)
    */
-  async getContextUsage(): Promise<unknown> {
-    return this.transport.request('autohand.getContextUsage', {});
+  async getContextUsage(): Promise<ContextUsage> {
+    const raw = await this.transport.request('autohand.getContextUsage', {});
+    return normalizeContextUsage(raw);
   }
 
   /**
@@ -924,7 +1349,8 @@ export class RPCClient {
    * @param serverName - Name of the MCP server
    * @returns Result of the operation
    */
-  async reconnectMcpServer(serverName: string): Promise<unknown> {
+  async reconnectMcpServer(serverName: string, enabled?: never): Promise<unknown> {
+    void enabled;
     return this.transport.request('autohand.mcp.reconnectServer', { serverName });
   }
 
@@ -1012,9 +1438,13 @@ export class RPCClient {
   ): AsyncGenerator<SDKEvent> {
     if (this.eventStreamsClosed || signal?.aborted === true) return;
 
-    const subscriber: EventSubscriber = { queue: [], waiters: [], closed: false };
+    const subscriber: EventSubscriber = {
+      queue: new BoundedRingQueue<SDKEvent>(MAX_EVENT_BACKLOG),
+      waiters: new FastQueue<EventWaiter>(),
+      closed: false,
+    };
     if (includeBacklog && this.eventSubscribers.size === 0 && this.eventBacklog.length > 0) {
-      subscriber.queue.push(...this.eventBacklog.splice(0));
+      this.eventBacklog.drainTo(subscriber.queue);
     }
     this.eventSubscribers.add(subscriber);
 
@@ -1023,9 +1453,9 @@ export class RPCClient {
 
     try {
       while (!subscriber.closed) {
-        if (subscriber.queue.length > 0) {
-          const event = subscriber.queue.shift();
-          if (event !== undefined) yield event;
+        const queued = subscriber.queue.shift();
+        if (queued !== undefined) {
+          yield queued;
           continue;
         }
 
@@ -1060,14 +1490,36 @@ export class RPCClient {
 
     // Agent lifecycle
     this.transport.onNotification('autohand.agentStart', (params) => {
-      const p = params as { sessionId: string; model: string; workspace: string; timestamp: string };
+      const p = params as {
+        sessionId: string;
+        model: string;
+        workspace: string;
+        contextPercent?: number;
+        timestamp: string;
+      };
       this.sessionAwareness.setOwnSessionId(p.sessionId);
-      this.queueEvent({ type: 'agent_start', sessionId: p.sessionId, model: p.model, workspace: p.workspace, timestamp: p.timestamp });
+      const event: AgentStartEvent = {
+        type: 'agent_start',
+        sessionId: p.sessionId,
+        model: p.model,
+        workspace: p.workspace,
+        timestamp: p.timestamp,
+      };
+      if (typeof p.contextPercent === 'number' && Number.isFinite(p.contextPercent)) {
+        event.contextPercent = p.contextPercent;
+      }
+      this.queueEvent(event);
     });
 
     this.transport.onNotification('autohand.agentEnd', (params) => {
       const p = params as { sessionId: string; reason: 'completed' | 'aborted' | 'error'; timestamp: string };
-      this.queueEvent({ type: 'agent_end', sessionId: p.sessionId, reason: p.reason, timestamp: p.timestamp });
+      const event: AgentEndEvent = {
+        type: 'agent_end',
+        sessionId: p.sessionId,
+        reason: p.reason,
+        timestamp: p.timestamp,
+      };
+      this.queueEvent(event);
     });
 
     // Turn lifecycle
@@ -1084,18 +1536,30 @@ export class RPCClient {
         tokensUsageStatus?: 'actual' | 'unavailable';
         durationMs?: number;
         contextPercent?: number;
+        reason?: 'completed' | 'aborted' | 'stop_condition';
       };
       // Map turn_end to agent_end for streamPrompt to detect completion
-      this.queueEvent({ type: 'agent_end', reason: 'completed', sessionId: p.turnId, timestamp: new Date().toISOString() });
-      const event: SDKEvent = {
+      const reason = p.reason === 'stop_condition'
+        ? 'stopped'
+        : p.reason === 'aborted'
+          ? 'aborted'
+          : 'completed';
+      this.queueEvent({
+        type: 'agent_end',
+        reason,
+        sessionId: p.turnId,
+        timestamp: new Date().toISOString(),
+      });
+      const event: TurnEndEvent = {
         type: 'turn_end',
         turnId: p.turnId,
         timestamp: p.timestamp,
-        ...(p.tokensUsed !== undefined ? { tokensUsed: p.tokensUsed } : {}),
-        ...(p.tokensUsageStatus !== undefined ? { tokensUsageStatus: p.tokensUsageStatus } : {}),
-        ...(p.durationMs !== undefined ? { durationMs: p.durationMs } : {}),
-        ...(p.contextPercent !== undefined ? { contextPercent: p.contextPercent } : {}),
       };
+      if (p.tokensUsed !== undefined) event.tokensUsed = p.tokensUsed;
+      if (p.tokensUsageStatus !== undefined) event.tokensUsageStatus = p.tokensUsageStatus;
+      if (p.durationMs !== undefined) event.durationMs = p.durationMs;
+      if (p.contextPercent !== undefined) event.contextPercent = p.contextPercent;
+      if (p.reason !== undefined) event.reason = p.reason;
       this.queueEvent(event);
     });
 
@@ -1107,21 +1571,51 @@ export class RPCClient {
 
     this.transport.onNotification('autohand.messageUpdate', (params) => {
       const p = params as { messageId?: string; delta: string; thought?: string; timestamp: string };
-      const event: { type: 'message_update'; delta: string; timestamp: string; messageId?: string; thought?: string } = { type: 'message_update', delta: p.delta, timestamp: p.timestamp };
+      const event: MessageUpdateEvent = {
+        type: 'message_update',
+        delta: p.delta,
+        timestamp: p.timestamp,
+      };
       if (p.messageId !== undefined) event.messageId = p.messageId;
       if (p.thought !== undefined) event.thought = p.thought;
       this.queueEvent(event);
     });
 
     this.transport.onNotification('autohand.messageEnd', (params) => {
-      const p = params as { messageId: string; content: string; timestamp: string };
-      this.queueEvent({ type: 'message_end', messageId: p.messageId, content: p.content, timestamp: p.timestamp });
+      const p = params as {
+        messageId: string;
+        content: string;
+        aborted?: boolean;
+        timestamp: string;
+      };
+      const event: MessageEndEvent = {
+        type: 'message_end',
+        messageId: p.messageId,
+        content: p.content,
+        timestamp: p.timestamp,
+      };
+      if (typeof p.aborted === 'boolean') event.aborted = p.aborted;
+      this.queueEvent(event);
     });
 
     // Tool lifecycle
     this.transport.onNotification('autohand.toolStart', (params) => {
-      const p = params as { toolId: string; toolName: string; args: Record<string, unknown>; timestamp: string };
-      this.queueEvent({ type: 'tool_start', toolId: p.toolId, toolName: p.toolName, args: p.args, timestamp: p.timestamp });
+      const p = params as {
+        toolId: string;
+        parentToolId?: string;
+        toolName: string;
+        args: Record<string, unknown>;
+        timestamp: string;
+      };
+      const event: ToolStartEvent = {
+        type: 'tool_start',
+        toolId: p.toolId,
+        toolName: p.toolName,
+        args: p.args,
+        timestamp: p.timestamp,
+      };
+      if (typeof p.parentToolId === 'string') event.parentToolId = p.parentToolId;
+      this.queueEvent(event);
     });
 
     this.transport.onNotification('autohand.toolUpdate', (params) => {
@@ -1130,17 +1624,57 @@ export class RPCClient {
     });
 
     this.transport.onNotification('autohand.toolEnd', (params) => {
-      const p = params as { toolId: string; toolName: string; success: boolean; output?: string; error?: string; timestamp: string };
-      const event: { type: 'tool_end'; toolId: string; toolName: string; success: boolean; timestamp: string; output?: string; error?: string } = { type: 'tool_end', toolId: p.toolId, toolName: p.toolName, success: p.success, timestamp: p.timestamp };
+      const p = params as {
+        toolId: string;
+        parentToolId?: string;
+        interrupted?: boolean;
+        toolName: string;
+        success: boolean;
+        output?: string;
+        error?: string;
+        timestamp: string;
+      };
+      const event: ToolEndEvent = {
+        type: 'tool_end',
+        toolId: p.toolId,
+        toolName: p.toolName,
+        success: p.success,
+        timestamp: p.timestamp,
+      };
+      if (typeof p.parentToolId === 'string') event.parentToolId = p.parentToolId;
+      if (typeof p.interrupted === 'boolean') event.interrupted = p.interrupted;
       if (p.output !== undefined) event.output = p.output;
       if (p.error !== undefined) event.error = p.error;
       this.queueEvent(event);
     });
 
+    this.transport.onNotification('autohand.stepEnd', (params) => {
+      const event = parseStepEndEvent(params);
+      this.queueEvent(event ?? {
+        type: 'unknown_notification',
+        method: 'autohand.stepEnd',
+        params,
+      });
+    });
+
     // Permission requests
     this.transport.onNotification('autohand.permissionRequest', (params) => {
-      const p = params as { requestId: string; tool: string; description: string; context: { command?: string; path?: string; args?: string[] }; options?: string[]; timestamp: string };
-      const event: { type: 'permission_request'; requestId: string; tool: string; description: string; context: { command?: string; path?: string; args?: string[] }; timestamp: string; options?: string[] } = { type: 'permission_request', requestId: p.requestId, tool: p.tool, description: p.description, context: p.context, timestamp: p.timestamp };
+      const p = params as {
+        requestId: string;
+        tool: string;
+        description: string;
+        context: { command?: string; path?: string; args?: string[] };
+        options?: string[];
+        timestamp: string;
+      };
+      const event: PermissionRequestEvent = {
+        type: 'permission_request',
+        requestId: p.requestId,
+        tool: p.tool,
+        description: p.description,
+        context: p.context,
+        timestamp: p.timestamp,
+      };
       if (p.options !== undefined) event.options = p.options;
       this.queueEvent(event);
     });
@@ -1160,28 +1694,10 @@ export class RPCClient {
       if (event !== undefined) this.queueEvent(event);
     });
 
-    const hookNotificationParsers: ReadonlyArray<readonly [
-      method: string,
-      parser: (params: unknown) => SDKEvent | undefined,
-    ]> = [
-      ['autohand.hook.preTool', parseHookPreToolEvent],
-      ['autohand.hook.postTool', parseHookPostToolEvent],
-      ['autohand.hook.fileModified', parseHookFileModifiedEvent],
-      ['autohand.hook.prePrompt', parseHookPrePromptEvent],
-      ['autohand.hook.postResponse', parseHookPostResponseEvent],
-      ['autohand.hook.sessionError', parseHookSessionErrorEvent],
-      ['autohand.hook.stop', parseHookStopEvent],
-      ['autohand.hook.sessionStart', parseHookSessionStartEvent],
-      ['autohand.hook.sessionEnd', parseHookSessionEndEvent],
-      ['autohand.hook.subagentStop', parseHookSubagentStopEvent],
-      ['autohand.hook.permissionRequest', parseHookPermissionRequestEvent],
-      ['autohand.hook.notification', parseHookNotificationEvent],
-      ['autohand.hook.contextCompacted', parseHookContextCompactedEvent],
-      ['autohand.hook.contextOverflow', parseHookContextOverflowEvent],
-      ['autohand.hook.contextWarning', parseHookContextWarningEvent],
-      ['autohand.hook.contextCritical', parseHookContextCriticalEvent],
-    ];
-    for (const [method, parser] of hookNotificationParsers) {
+    for (let i = 0; i < HOOK_NOTIFICATION_PARSERS.length; i += 1) {
+      const entry = HOOK_NOTIFICATION_PARSERS[i];
+      if (entry === undefined) continue;
+      const [method, parser] = entry;
       this.transport.onNotification(method, (params) => {
         const event = parser(params);
         this.queueEvent(event ?? { type: 'unknown_notification', method, params });
@@ -1205,7 +1721,7 @@ export class RPCClient {
 
     const queueAutoresearchEvent = (phase: AutoresearchLifecycleEvent['phase'], params: unknown): void => {
       const p = params as Omit<AutoresearchLifecycleEvent, 'type' | 'phase'>;
-      this.queueEvent({
+      const event: AutoresearchLifecycleEvent = {
         type: 'autoresearch',
         phase,
         active: p.active,
@@ -1213,11 +1729,12 @@ export class RPCClient {
         statusText: p.statusText,
         subcommand: p.subcommand,
         timestamp: p.timestamp,
-        ...(p.goal !== undefined ? { goal: p.goal } : {}),
-        ...(p.iteration !== undefined ? { iteration: p.iteration } : {}),
-        ...(p.maxIterations !== undefined ? { maxIterations: p.maxIterations } : {}),
-        ...(p.message !== undefined ? { message: p.message } : {}),
-      });
+      };
+      if (p.goal !== undefined) event.goal = p.goal;
+      if (p.iteration !== undefined) event.iteration = p.iteration;
+      if (p.maxIterations !== undefined) event.maxIterations = p.maxIterations;
+      if (p.message !== undefined) event.message = p.message;
+      this.queueEvent(event);
     };
 
     this.transport.onNotification('autohand.autoresearch.start', (params) => {
@@ -1231,22 +1748,37 @@ export class RPCClient {
     });
     this.transport.onNotification('autohand.autoresearch.event', (params) => {
       const p = params as Omit<AutoresearchOperationEvent, 'type'>;
-      this.queueEvent({
+      const event: AutoresearchOperationEvent = {
         type: 'autoresearch',
         operation: p.operation,
         phase: p.phase,
         success: p.success,
         timestamp: p.timestamp,
-        ...(p.attemptId !== undefined ? { attemptId: p.attemptId } : {}),
-        ...(p.applied !== undefined ? { applied: p.applied } : {}),
-        ...(p.error !== undefined ? { error: p.error } : {}),
-      });
+      };
+      if (p.attemptId !== undefined) event.attemptId = p.attemptId;
+      if (p.applied !== undefined) event.applied = p.applied;
+      if (p.error !== undefined) event.error = p.error;
+      this.queueEvent(event);
     });
 
     // Errors
     this.transport.onNotification('autohand.error', (params) => {
-      const p = params as { code: number; message: string; recoverable: boolean; timestamp: string };
-      this.queueEvent({ type: 'error', code: p.code, message: p.message, recoverable: p.recoverable, timestamp: p.timestamp });
+      const p = params as {
+        code: number;
+        message: string;
+        recoverable: boolean;
+        errorType?: string;
+        timestamp: string;
+      };
+      const event: ErrorEvent = {
+        type: 'error',
+        code: p.code,
+        message: p.message,
+        recoverable: p.recoverable,
+        timestamp: p.timestamp,
+      };
+      if (typeof p.errorType === 'string') event.errorType = p.errorType;
+      this.queueEvent(event);
     });
   }
 
@@ -1254,7 +1786,7 @@ export class RPCClient {
    * Queue an event for delivery
    * 
    * Either delivers the event immediately to a waiting resolver or queues it
-   * for later delivery.
+   * in O(1) ring storage for later delivery.
    * 
    * @param event - The event to queue
    * @private
@@ -1264,9 +1796,6 @@ export class RPCClient {
 
     if (this.eventSubscribers.size === 0) {
       this.eventBacklog.push(event);
-      if (this.eventBacklog.length > MAX_EVENT_BACKLOG) {
-        this.eventBacklog.shift();
-      }
       return;
     }
 
@@ -1276,9 +1805,6 @@ export class RPCClient {
         waiter({ done: false, value: event });
       } else {
         subscriber.queue.push(event);
-        if (subscriber.queue.length > MAX_EVENT_BACKLOG) {
-          subscriber.queue.shift();
-        }
       }
     }
   }
@@ -1286,16 +1812,17 @@ export class RPCClient {
   private closeEventSubscriber(subscriber: EventSubscriber): void {
     if (subscriber.closed) return;
     subscriber.closed = true;
-    subscriber.queue.length = 0;
+    subscriber.queue.clear();
     this.eventSubscribers.delete(subscriber);
-    for (const waiter of subscriber.waiters.splice(0)) {
-      waiter({ done: true, value: undefined });
+    const waiters = subscriber.waiters.drain();
+    for (let i = 0; i < waiters.length; i += 1) {
+      waiters[i]?.({ done: true, value: undefined });
     }
   }
 
   private closeEventStreams(): void {
     this.eventStreamsClosed = true;
-    this.eventBacklog.length = 0;
+    this.eventBacklog.clear();
     for (const subscriber of [...this.eventSubscribers]) {
       this.closeEventSubscriber(subscriber);
     }

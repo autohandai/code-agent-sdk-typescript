@@ -1,28 +1,60 @@
 import { RpcResultValidationError } from './session-control-rpc-results.js';
 import type {
   AgentInfo,
+  BrowserCapabilitiesSetResult,
   ChangesDecisionResult,
+  DirectoryAccessAcknowledgedResult,
+  DirectoryAccessResponseResult,
+  DreamConfidence,
+  DreamCycleSummary,
+  DreamDismissResult,
+  DreamEvidenceAnchor,
+  DreamFocus,
+  DreamKeepResult,
+  DreamLensId,
+  DreamLiveInsight,
+  DreamNowResult,
+  DreamPruneResult,
+  DreamReviewEntry,
+  DreamReviewResult,
+  DreamSnapshot,
+  DreamState,
   GetHistoryResult,
   GetSessionResult,
   GetSessionSuccessResult,
-  RpcMessage,
-  SessionAttachResult,
-  YoloSetResult,
-  McpSetVscodeToolsResult,
-  McpInvokeResponseResult,
+  GetToolsRegistryResult,
   LearnAuditEntry,
-  LearnRecommendation,
+  LearnGenerateResult,
   LearnRecommendResult,
+  LearnRecommendation,
   LearnUpdateEntry,
   LearnUpdateResult,
-  LearnGenerateResult,
-  GetToolsRegistryResult,
-  ToolRegistryEntry,
-  SetContextCompactResult,
-  RpcHistoryEntry,
-  DirectoryAccessResponseResult,
-  DirectoryAccessAcknowledgedResult,
+  McpInvokeResponseResult,
+  McpSetVscodeToolsResult,
   PermissionAcknowledgedResult,
+  RpcHistoryEntry,
+  RpcMessage,
+  SessionAttachResult,
+  SetContextCompactResult,
+  SwarmActionName,
+  SwarmActionResult,
+  SwarmBoardPost,
+  SwarmBoardPostKind,
+  SwarmBudgetConfig,
+  SwarmDiffResult,
+  SwarmMemberSnapshot,
+  SwarmMemberState,
+  SwarmMergeBackend,
+  SwarmMergeResult,
+  SwarmPlan,
+  SwarmPlanThread,
+  SwarmShutdownResult,
+  SwarmSnapshot,
+  SwarmWorkerEvent,
+  SwarmWorkerEventKind,
+  SwarmWorkspaceMode,
+  ToolRegistryEntry,
+  YoloSetResult,
 } from '../types/index.js';
 
 type ResultValidator<Result> = (value: unknown, path: string) => Result;
@@ -65,7 +97,24 @@ function array<Result>(
   item: (value: unknown, method: string, path: string) => Result
 ): Result[] {
   if (!Array.isArray(value)) return invalid(method, path, 'array', value);
-  return value.map((entry, index) => item(entry, method, `${path}[${index}]`));
+  const out: Result[] = new Array<Result>(value.length);
+  for (let index = 0; index < value.length; index += 1) {
+    out[index] = item(value[index], method, `${path}[${index}]`);
+  }
+  return out;
+}
+
+function stringRecord(
+  value: unknown,
+  method: string,
+  path: string
+): Record<string, string> {
+  const record = object(value, method, path);
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(record)) {
+    out[key] = string(entry, method, `${path}.${key}`);
+  }
+  return out;
 }
 
 function permissionAcknowledgedResult(
@@ -389,6 +438,15 @@ function toolRegistryScope(
   return invalid(method, path, 'user | project', value);
 }
 
+const TOOL_REGISTRY_OPTIONAL_STRINGS = [
+  'approvalMessage',
+  'createdAt',
+  'handlerPreview',
+  'reuseHint',
+  'extensionId',
+  'extensionVersion',
+] as const;
+
 function toolRegistryEntry(value: unknown, method: string, path: string): ToolRegistryEntry {
   const record = object(value, method, path);
   const entry: ToolRegistryEntry = {
@@ -396,15 +454,7 @@ function toolRegistryEntry(value: unknown, method: string, path: string): ToolRe
     description: string(record.description, method, `${path}.description`),
     source: toolRegistrySource(record.source, method, `${path}.source`),
   };
-  const optionalStrings = [
-    'approvalMessage',
-    'createdAt',
-    'handlerPreview',
-    'reuseHint',
-    'extensionId',
-    'extensionVersion',
-  ] as const;
-  for (const key of optionalStrings) {
+  for (const key of TOOL_REGISTRY_OPTIONAL_STRINGS) {
     if (record[key] !== undefined) entry[key] = string(record[key], method, `${path}.${key}`);
   }
   if (record.requiresApproval !== undefined) {
@@ -451,6 +501,13 @@ function getToolsRegistryResult(
   };
 }
 
+const AGENT_INFO_OPTIONAL_STRINGS = [
+  'model',
+  'source',
+  'extensionId',
+  'extensionVersion',
+] as const;
+
 function agentInfo(value: unknown, method: string, path: string): AgentInfo {
   const record = object(value, method, path);
   const agent: AgentInfo = {
@@ -459,7 +516,7 @@ function agentInfo(value: unknown, method: string, path: string): AgentInfo {
     description: string(record.description, method, `${path}.description`),
     tools: array(record.tools, method, `${path}.tools`, string),
   };
-  for (const key of ['model', 'source', 'extensionId', 'extensionVersion'] as const) {
+  for (const key of AGENT_INFO_OPTIONAL_STRINGS) {
     if (record[key] !== undefined) agent[key] = string(record[key], method, `${path}.${key}`);
   }
   if (record.extensionScope !== undefined) {
@@ -485,6 +542,461 @@ function setContextCompactResult(
   return { enabled: boolean(record.enabled, method, `${path}.enabled`) };
 }
 
+function browserCapabilitiesSetResult(
+  value: unknown,
+  method: string,
+  path: string
+): BrowserCapabilitiesSetResult {
+  const record = object(value, method, path);
+  if (record.protocolVersion !== 1 && record.protocolVersion !== 2) {
+    return invalid(method, `${path}.protocolVersion`, '1 | 2', record.protocolVersion);
+  }
+  return {
+    enabled: boolean(record.enabled, method, `${path}.enabled`),
+    protocolVersion: record.protocolVersion,
+    tools: array(record.tools, method, `${path}.tools`, string),
+  };
+}
+
+// ============================================================================
+// Swarm RPC Result Validators
+// ============================================================================
+
+const SWARM_MEMBER_STATES = new Set<string>(['waiting', 'working', 'stopped', 'killed']);
+const SWARM_WORKSPACE_MODES = new Set<string>(['inherit', 'share', 'branch', 'zit']);
+const SWARM_WORKER_EVENT_KINDS = new Set<string>(['tool', 'edit', 'thinking', 'status']);
+const SWARM_BOARD_POST_KINDS = new Set<string>(['brief', 'post', 'system', 'status']);
+const SWARM_ACTION_NAMES = new Set<string>([
+  'status',
+  'models',
+  'add',
+  'model',
+  'kill',
+  'title',
+  'plan',
+  'shutdown',
+]);
+
+function swarmMemberState(value: unknown, method: string, path: string): SwarmMemberState {
+  if (typeof value === 'string' && SWARM_MEMBER_STATES.has(value)) {
+    return value as SwarmMemberState;
+  }
+  return invalid(method, path, 'waiting | working | stopped | killed', value);
+}
+
+function swarmWorkspaceMode(value: unknown, method: string, path: string): SwarmWorkspaceMode {
+  if (typeof value === 'string' && SWARM_WORKSPACE_MODES.has(value)) {
+    return value as SwarmWorkspaceMode;
+  }
+  return invalid(method, path, 'inherit | share | branch | zit', value);
+}
+
+function swarmWorkerEvent(value: unknown, method: string, path: string): SwarmWorkerEvent {
+  const record = object(value, method, path);
+  if (typeof record.kind !== 'string' || !SWARM_WORKER_EVENT_KINDS.has(record.kind)) {
+    return invalid(method, `${path}.kind`, 'tool | edit | thinking | status', record.kind);
+  }
+  return {
+    id: string(record.id, method, `${path}.id`),
+    timestamp: string(record.timestamp, method, `${path}.timestamp`),
+    kind: record.kind as SwarmWorkerEventKind,
+    text: string(record.text, method, `${path}.text`),
+  };
+}
+
+function swarmMemberSnapshot(value: unknown, method: string, path: string): SwarmMemberSnapshot {
+  const record = object(value, method, path);
+  const member: SwarmMemberSnapshot = {
+    name: string(record.name, method, `${path}.name`),
+    addedBy: string(record.addedBy, method, `${path}.addedBy`),
+    provider: string(record.provider, method, `${path}.provider`),
+    model: string(record.model, method, `${path}.model`),
+    state: swarmMemberState(record.state, method, `${path}.state`),
+    workspaceMode: swarmWorkspaceMode(record.workspaceMode, method, `${path}.workspaceMode`),
+    workspacePath: string(record.workspacePath, method, `${path}.workspacePath`),
+    runId: string(record.runId, method, `${path}.runId`),
+    turnsCompleted: number(record.turnsCompleted, method, `${path}.turnsCompleted`),
+    tokensUsed: number(record.tokensUsed, method, `${path}.tokensUsed`),
+    costUsd: number(record.costUsd, method, `${path}.costUsd`),
+    pendingMentions: number(record.pendingMentions, method, `${path}.pendingMentions`),
+    liveEvents: array(record.liveEvents, method, `${path}.liveEvents`, swarmWorkerEvent),
+    createdAt: string(record.createdAt, method, `${path}.createdAt`),
+    updatedAt: string(record.updatedAt, method, `${path}.updatedAt`),
+  };
+  if (record.budgetExceeded !== undefined) {
+    member.budgetExceeded = boolean(record.budgetExceeded, method, `${path}.budgetExceeded`);
+  }
+  if (record.zitWorkspaceId !== undefined) {
+    member.zitWorkspaceId = string(record.zitWorkspaceId, method, `${path}.zitWorkspaceId`);
+  }
+  if (record.lastActivity !== undefined) {
+    member.lastActivity = string(record.lastActivity, method, `${path}.lastActivity`);
+  }
+  if (record.lastError !== undefined) {
+    member.lastError = string(record.lastError, method, `${path}.lastError`);
+  }
+  return member;
+}
+
+function swarmBoardPost(value: unknown, method: string, path: string): SwarmBoardPost {
+  const record = object(value, method, path);
+  if (typeof record.kind !== 'string' || !SWARM_BOARD_POST_KINDS.has(record.kind)) {
+    return invalid(method, `${path}.kind`, 'brief | post | system | status', record.kind);
+  }
+  return {
+    id: string(record.id, method, `${path}.id`),
+    seq: number(record.seq, method, `${path}.seq`),
+    author: string(record.author, method, `${path}.author`),
+    mentions: array(record.mentions, method, `${path}.mentions`, string),
+    body: string(record.body, method, `${path}.body`),
+    timestamp: string(record.timestamp, method, `${path}.timestamp`),
+    kind: record.kind as SwarmBoardPostKind,
+  };
+}
+
+function swarmPlanThread(value: unknown, method: string, path: string): SwarmPlanThread {
+  const record = object(value, method, path);
+  return {
+    id: string(record.id, method, `${path}.id`),
+    title: string(record.title, method, `${path}.title`),
+    goal: string(record.goal, method, `${path}.goal`),
+    tasks: array(record.tasks, method, `${path}.tasks`, string),
+  };
+}
+
+function swarmPlan(value: unknown, method: string, path: string): SwarmPlan {
+  const record = object(value, method, path);
+  const goal = object(record.goal, method, `${path}.goal`);
+  return {
+    goal: {
+      title: string(goal.title, method, `${path}.goal.title`),
+      line: string(goal.line, method, `${path}.goal.line`),
+    },
+    tasks: stringRecord(record.tasks, method, `${path}.tasks`),
+    threads: array(record.threads, method, `${path}.threads`, swarmPlanThread),
+  };
+}
+
+function swarmBudgetConfig(value: unknown, method: string, path: string): SwarmBudgetConfig {
+  const record = object(value, method, path);
+  const budget: SwarmBudgetConfig = {};
+  if (record.maxTokens !== undefined) {
+    budget.maxTokens = number(record.maxTokens, method, `${path}.maxTokens`);
+  }
+  if (record.maxCostUsd !== undefined) {
+    budget.maxCostUsd = number(record.maxCostUsd, method, `${path}.maxCostUsd`);
+  }
+  if (record.perWorkerMaxTokens !== undefined) {
+    budget.perWorkerMaxTokens = number(
+      record.perWorkerMaxTokens,
+      method,
+      `${path}.perWorkerMaxTokens`
+    );
+  }
+  if (record.perWorkerMaxCostUsd !== undefined) {
+    budget.perWorkerMaxCostUsd = number(
+      record.perWorkerMaxCostUsd,
+      method,
+      `${path}.perWorkerMaxCostUsd`
+    );
+  }
+  return budget;
+}
+
+function swarmSnapshot(value: unknown, method: string, path: string): SwarmSnapshot {
+  const record = object(value, method, path);
+  const snapshot: SwarmSnapshot = {
+    active: boolean(record.active, method, `${path}.active`),
+    id: string(record.id, method, `${path}.id`),
+    title: string(record.title, method, `${path}.title`),
+    coordinatorProvider: string(record.coordinatorProvider, method, `${path}.coordinatorProvider`),
+    coordinatorModel: string(record.coordinatorModel, method, `${path}.coordinatorModel`),
+    members: array(record.members, method, `${path}.members`, swarmMemberSnapshot),
+    board: array(record.board, method, `${path}.board`, swarmBoardPost),
+    totalTokensUsed: number(record.totalTokensUsed, method, `${path}.totalTokensUsed`),
+    totalCostUsd: number(record.totalCostUsd, method, `${path}.totalCostUsd`),
+    updatedAt: number(record.updatedAt, method, `${path}.updatedAt`),
+  };
+  if (record.plan !== undefined) {
+    snapshot.plan = swarmPlan(record.plan, method, `${path}.plan`);
+  }
+  if (record.budget !== undefined) {
+    snapshot.budget = swarmBudgetConfig(record.budget, method, `${path}.budget`);
+  }
+  if (record.budgetExceeded !== undefined) {
+    snapshot.budgetExceeded = boolean(record.budgetExceeded, method, `${path}.budgetExceeded`);
+  }
+  if (record.defaultZit !== undefined) {
+    snapshot.defaultZit = boolean(record.defaultZit, method, `${path}.defaultZit`);
+  }
+  return snapshot;
+}
+
+function swarmActionResult(value: unknown, method: string, path: string): SwarmActionResult {
+  const record = object(value, method, path);
+  if (typeof record.action !== 'string' || !SWARM_ACTION_NAMES.has(record.action)) {
+    return invalid(
+      method,
+      `${path}.action`,
+      'status | models | add | model | kill | title | plan | shutdown',
+      record.action
+    );
+  }
+  const result: SwarmActionResult = {
+    ok: boolean(record.ok, method, `${path}.ok`),
+    action: record.action as SwarmActionName,
+    summary: string(record.summary, method, `${path}.summary`),
+  };
+  if (record.data !== undefined) {
+    result.data = object(record.data, method, `${path}.data`);
+  }
+  return result;
+}
+
+function swarmDiffEntry(value: unknown, method: string, path: string): SwarmDiffResult {
+  const record = object(value, method, path);
+  return {
+    worker: string(record.worker, method, `${path}.worker`),
+    workspaceMode: swarmWorkspaceMode(record.workspaceMode, method, `${path}.workspaceMode`),
+    workspacePath: string(record.workspacePath, method, `${path}.workspacePath`),
+    stat: string(record.stat, method, `${path}.stat`),
+    diff: string(record.diff, method, `${path}.diff`),
+    hasChanges: boolean(record.hasChanges, method, `${path}.hasChanges`),
+  };
+}
+
+function swarmDiffResult(value: unknown, method: string, path: string): SwarmDiffResult[] {
+  return array(value, method, path, swarmDiffEntry);
+}
+
+function swarmMergeResult(value: unknown, method: string, path: string): SwarmMergeResult {
+  const record = object(value, method, path);
+  if (record.backend !== 'worktree' && record.backend !== 'zit') {
+    return invalid(method, `${path}.backend`, 'worktree | zit', record.backend);
+  }
+  const result: SwarmMergeResult = {
+    ok: boolean(record.ok, method, `${path}.ok`),
+    worker: string(record.worker, method, `${path}.worker`),
+    merged: boolean(record.merged, method, `${path}.merged`),
+    backend: record.backend as SwarmMergeBackend,
+    summary: string(record.summary, method, `${path}.summary`),
+  };
+  if (record.changeId !== undefined) {
+    result.changeId = record.changeId === null
+      ? null
+      : string(record.changeId, method, `${path}.changeId`);
+  }
+  if (record.conflicts !== undefined) {
+    result.conflicts = array(record.conflicts, method, `${path}.conflicts`, string);
+  }
+  if (record.testOutput !== undefined) {
+    result.testOutput = string(record.testOutput, method, `${path}.testOutput`);
+  }
+  return result;
+}
+
+function swarmShutdownResult(value: unknown, method: string, path: string): SwarmShutdownResult {
+  const record = object(value, method, path);
+  return { success: boolean(record.success, method, `${path}.success`) };
+}
+
+// ============================================================================
+// Dream RPC Result Validators
+// ============================================================================
+
+const DREAM_STATES = new Set<string>([
+  'disabled',
+  'armed',
+  'gathering',
+  'reflecting',
+  'saving',
+  'cooldown',
+]);
+const DREAM_FOCUSES = new Set<string>(['last-change', 'repository']);
+const DREAM_LENSES = new Set<string>(['change', 'user-learning', 'health', 'instructions']);
+
+function dreamState(value: unknown, method: string, path: string): DreamState {
+  if (typeof value === 'string' && DREAM_STATES.has(value)) {
+    return value as DreamState;
+  }
+  return invalid(method, path, 'disabled | armed | gathering | reflecting | saving | cooldown', value);
+}
+
+function dreamFocus(value: unknown, method: string, path: string): DreamFocus {
+  if (typeof value === 'string' && DREAM_FOCUSES.has(value)) {
+    return value as DreamFocus;
+  }
+  return invalid(method, path, 'last-change | repository', value);
+}
+
+function dreamLensId(value: unknown, method: string, path: string): DreamLensId {
+  if (typeof value === 'string' && DREAM_LENSES.has(value)) {
+    return value as DreamLensId;
+  }
+  return invalid(method, path, 'change | user-learning | health | instructions', value);
+}
+
+function dreamConfidence(value: unknown, method: string, path: string): DreamConfidence {
+  if (value === 'high' || value === 'medium') return value;
+  return invalid(method, path, 'high | medium', value);
+}
+
+function dreamEvidenceAnchor(value: unknown, method: string, path: string): DreamEvidenceAnchor {
+  const record = object(value, method, path);
+  const anchor: DreamEvidenceAnchor = {
+    file: string(record.file, method, `${path}.file`),
+  };
+  if (record.line !== undefined) {
+    anchor.line = number(record.line, method, `${path}.line`);
+  }
+  if (record.commitSha !== undefined) {
+    anchor.commitSha = string(record.commitSha, method, `${path}.commitSha`);
+  }
+  return anchor;
+}
+
+function dreamCycleSummary(value: unknown, method: string, path: string): DreamCycleSummary {
+  const record = object(value, method, path);
+  const summary: DreamCycleSummary = {
+    startedAt: string(record.startedAt, method, `${path}.startedAt`),
+    finishedAt: string(record.finishedAt, method, `${path}.finishedAt`),
+    interrupted: boolean(record.interrupted, method, `${path}.interrupted`),
+    savedCount: number(record.savedCount, method, `${path}.savedCount`),
+    savedIds: array(record.savedIds, method, `${path}.savedIds`, string),
+    focus: dreamFocus(record.focus, method, `${path}.focus`),
+  };
+  if (record.error !== undefined) {
+    summary.error = string(record.error, method, `${path}.error`);
+  }
+  return summary;
+}
+
+function dreamLiveInsight(value: unknown, method: string, path: string): DreamLiveInsight {
+  const record = object(value, method, path);
+  const insight: DreamLiveInsight = {
+    content: string(record.content, method, `${path}.content`),
+  };
+  if (record.confidence !== undefined) {
+    insight.confidence = dreamConfidence(record.confidence, method, `${path}.confidence`);
+  }
+  if (record.anchors !== undefined) {
+    insight.anchors = array(record.anchors, method, `${path}.anchors`, dreamEvidenceAnchor);
+  }
+  return insight;
+}
+
+function dreamSnapshot(value: unknown, method: string, path: string): DreamSnapshot {
+  const record = object(value, method, path);
+  const snapshot: DreamSnapshot = {
+    state: dreamState(record.state, method, `${path}.state`),
+    enabled: boolean(record.enabled, method, `${path}.enabled`),
+    idleTimeoutMs: number(record.idleTimeoutMs, method, `${path}.idleTimeoutMs`),
+    isDreaming: boolean(record.isDreaming, method, `${path}.isDreaming`),
+    lastActivityAt: number(record.lastActivityAt, method, `${path}.lastActivityAt`),
+    totalSavedInSession: number(record.totalSavedInSession, method, `${path}.totalSavedInSession`),
+    dreamsToday: number(record.dreamsToday, method, `${path}.dreamsToday`),
+    maxDreamsPerDay: number(record.maxDreamsPerDay, method, `${path}.maxDreamsPerDay`),
+    unreviewedCount: number(record.unreviewedCount, method, `${path}.unreviewedCount`),
+    activeLenses: array(record.activeLenses, method, `${path}.activeLenses`, dreamLensId),
+  };
+  if (record.lastDream !== undefined) {
+    snapshot.lastDream = dreamCycleSummary(record.lastDream, method, `${path}.lastDream`);
+  }
+  if (record.activityLog !== undefined) {
+    snapshot.activityLog = array(record.activityLog, method, `${path}.activityLog`, string);
+  }
+  if (record.liveInsights !== undefined) {
+    snapshot.liveInsights = array(
+      record.liveInsights,
+      method,
+      `${path}.liveInsights`,
+      dreamLiveInsight
+    );
+  }
+  return snapshot;
+}
+
+function dreamNowResult(value: unknown, method: string, path: string): DreamNowResult {
+  const record = object(value, method, path);
+  return {
+    summary: record.summary === null
+      ? null
+      : dreamCycleSummary(record.summary, method, `${path}.summary`),
+    snapshot: dreamSnapshot(record.snapshot, method, `${path}.snapshot`),
+  };
+}
+
+function dreamReviewEntry(value: unknown, method: string, path: string): DreamReviewEntry {
+  const record = object(value, method, path);
+  const entry: DreamReviewEntry = {
+    id: string(record.id, method, `${path}.id`),
+    content: string(record.content, method, `${path}.content`),
+    tags: array(record.tags, method, `${path}.tags`, string),
+    anchors: array(record.anchors, method, `${path}.anchors`, dreamEvidenceAnchor),
+    stale: boolean(record.stale, method, `${path}.stale`),
+    createdAt: string(record.createdAt, method, `${path}.createdAt`),
+    updatedAt: string(record.updatedAt, method, `${path}.updatedAt`),
+  };
+  if (record.commitSha !== undefined) {
+    entry.commitSha = string(record.commitSha, method, `${path}.commitSha`);
+  }
+  if (record.confidence !== undefined) {
+    entry.confidence = dreamConfidence(record.confidence, method, `${path}.confidence`);
+  }
+  if (record.staleReason !== undefined) {
+    entry.staleReason = string(record.staleReason, method, `${path}.staleReason`);
+  }
+  return entry;
+}
+
+function dreamReviewResult(value: unknown, method: string, path: string): DreamReviewResult {
+  const record = object(value, method, path);
+  return {
+    entries: array(record.entries, method, `${path}.entries`, dreamReviewEntry),
+    snapshot: dreamSnapshot(record.snapshot, method, `${path}.snapshot`),
+  };
+}
+
+function dreamKeepOrDismissResult(
+  value: unknown,
+  method: string,
+  path: string
+): DreamKeepResult | DreamDismissResult {
+  const record = object(value, method, path);
+  return {
+    success: boolean(record.success, method, `${path}.success`),
+    id: string(record.id, method, `${path}.id`),
+    snapshot: dreamSnapshot(record.snapshot, method, `${path}.snapshot`),
+  };
+}
+
+function dreamPruneResult(value: unknown, method: string, path: string): DreamPruneResult {
+  const record = object(value, method, path);
+  return {
+    expiredCount: number(record.expiredCount, method, `${path}.expiredCount`),
+    expiredIds: array(record.expiredIds, method, `${path}.expiredIds`, string),
+    snapshot: dreamSnapshot(record.snapshot, method, `${path}.snapshot`),
+  };
+}
+
+/** Non-throwing SwarmSnapshot parser shared with streaming `autohand.swarmUpdate`. */
+export function tryParseSwarmSnapshot(value: unknown): SwarmSnapshot | undefined {
+  try {
+    return swarmSnapshot(value, 'autohand.swarmUpdate', '$.snapshot');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Non-throwing DreamSnapshot parser shared with streaming `autohand.dreamUpdate`. */
+export function tryParseDreamSnapshot(value: unknown): DreamSnapshot | undefined {
+  try {
+    return dreamSnapshot(value, 'autohand.dreamUpdate', '$.snapshot');
+  } catch {
+    return undefined;
+  }
+}
+
 interface ExtensionRpcResultMap {
   'autohand.permissionAcknowledged': PermissionAcknowledgedResult;
   'autohand.directoryAccessResponse': DirectoryAccessResponseResult;
@@ -503,6 +1015,21 @@ interface ExtensionRpcResultMap {
   'autohand.getToolsRegistry': GetToolsRegistryResult;
   'autohand.getSupportedAgents': { agents: AgentInfo[] };
   'autohand.setContextCompact': SetContextCompactResult;
+  'autohand.browserCapabilities.set': BrowserCapabilitiesSetResult;
+  'autohand.swarm.status': SwarmSnapshot;
+  'autohand.swarm.start': SwarmSnapshot;
+  'autohand.swarm.action': SwarmActionResult;
+  'autohand.swarm.post': SwarmBoardPost;
+  'autohand.swarm.diff': SwarmDiffResult[];
+  'autohand.swarm.merge': SwarmMergeResult;
+  'autohand.swarm.shutdown': SwarmShutdownResult;
+  'autohand.dream.status': DreamSnapshot;
+  'autohand.dream.now': DreamNowResult;
+  'autohand.dream.review': DreamReviewResult;
+  'autohand.dream.keep': DreamKeepResult;
+  'autohand.dream.dismiss': DreamDismissResult;
+  'autohand.dream.prune': DreamPruneResult;
+  'autohand.dream.config': DreamSnapshot;
 }
 
 export type ExtensionRpcMethod = keyof ExtensionRpcResultMap;
@@ -544,6 +1071,36 @@ const validators: {
     getSupportedAgentsResult(value, 'autohand.getSupportedAgents', path),
   'autohand.setContextCompact': (value, path) =>
     setContextCompactResult(value, 'autohand.setContextCompact', path),
+  'autohand.browserCapabilities.set': (value, path) =>
+    browserCapabilitiesSetResult(value, 'autohand.browserCapabilities.set', path),
+  'autohand.swarm.status': (value, path) =>
+    swarmSnapshot(value, 'autohand.swarm.status', path),
+  'autohand.swarm.start': (value, path) =>
+    swarmSnapshot(value, 'autohand.swarm.start', path),
+  'autohand.swarm.action': (value, path) =>
+    swarmActionResult(value, 'autohand.swarm.action', path),
+  'autohand.swarm.post': (value, path) =>
+    swarmBoardPost(value, 'autohand.swarm.post', path),
+  'autohand.swarm.diff': (value, path) =>
+    swarmDiffResult(value, 'autohand.swarm.diff', path),
+  'autohand.swarm.merge': (value, path) =>
+    swarmMergeResult(value, 'autohand.swarm.merge', path),
+  'autohand.swarm.shutdown': (value, path) =>
+    swarmShutdownResult(value, 'autohand.swarm.shutdown', path),
+  'autohand.dream.status': (value, path) =>
+    dreamSnapshot(value, 'autohand.dream.status', path),
+  'autohand.dream.now': (value, path) =>
+    dreamNowResult(value, 'autohand.dream.now', path),
+  'autohand.dream.review': (value, path) =>
+    dreamReviewResult(value, 'autohand.dream.review', path),
+  'autohand.dream.keep': (value, path) =>
+    dreamKeepOrDismissResult(value, 'autohand.dream.keep', path),
+  'autohand.dream.dismiss': (value, path) =>
+    dreamKeepOrDismissResult(value, 'autohand.dream.dismiss', path),
+  'autohand.dream.prune': (value, path) =>
+    dreamPruneResult(value, 'autohand.dream.prune', path),
+  'autohand.dream.config': (value, path) =>
+    dreamSnapshot(value, 'autohand.dream.config', path),
 };
 
 export function validateExtensionRpcResult<Method extends ExtensionRpcMethod>(

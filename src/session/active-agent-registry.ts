@@ -22,6 +22,11 @@ export class ActiveAgentRegistryReadError extends Error {
   }
 }
 
+interface ParsedRegistryEntry {
+  record: ActiveAgentRecord;
+  updatedAtMs: number;
+}
+
 /**
  * Read-only SDK view of CLI-3's active-agent registry.
  *
@@ -54,19 +59,39 @@ export class ActiveAgentRegistryReader {
     const normalizedWorkspace = workspaceRoot === undefined
       ? undefined
       : path.resolve(workspaceRoot);
-    const records = await Promise.all(filenames
-      .filter((filename) => filename.endsWith('.json'))
-      .map((filename) => this.readRecord(path.join(this.directory, filename))));
+    const nowMs = this.now().getTime();
 
-    return records
-      .filter((record): record is ActiveAgentRecord => record !== undefined)
-      .filter((record) => ownSessionId === undefined || record.sessionId !== ownSessionId)
-      .filter((record) => normalizedWorkspace === undefined
-        || path.resolve(record.workspaceRoot) === normalizedWorkspace)
-      .sort(compareActiveAgentRecords);
+    const jsonFiles: string[] = [];
+    for (let i = 0; i < filenames.length; i += 1) {
+      const filename = filenames[i];
+      if (filename !== undefined && filename.endsWith('.json')) {
+        jsonFiles.push(path.join(this.directory, filename));
+      }
+    }
+    if (jsonFiles.length === 0) return [];
+
+    const entries = await Promise.all(
+      jsonFiles.map((filePath) => this.readRecord(filePath, nowMs, normalizedWorkspace, ownSessionId))
+    );
+
+    const active: ParsedRegistryEntry[] = [];
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (entry !== undefined) {
+        active.push(entry);
+      }
+    }
+
+    active.sort(compareParsedEntries);
+    return active.map((entry) => entry.record);
   }
 
-  private async readRecord(filePath: string): Promise<ActiveAgentRecord | undefined> {
+  private async readRecord(
+    filePath: string,
+    nowMs: number,
+    normalizedWorkspace: string | undefined,
+    ownSessionId: string | undefined,
+  ): Promise<ParsedRegistryEntry | undefined> {
     let content: string;
     try {
       content = await fs.readFile(filePath, 'utf8');
@@ -81,25 +106,30 @@ export class ActiveAgentRegistryReader {
       return undefined;
     }
     const record = parseActiveAgentRecord(value);
-    if (record === undefined || this.isStale(record)) return undefined;
-    return record;
-  }
-
-  private isStale(record: ActiveAgentRecord): boolean {
-    if (!this.isPidAlive(record.pid)) return true;
-    const updatedAt = Date.parse(record.updatedAt);
-    return !Number.isFinite(updatedAt)
-      || this.now().getTime() - updatedAt > ACTIVE_AGENT_STALE_MS;
+    if (record === undefined) return undefined;
+    if (ownSessionId !== undefined && record.sessionId === ownSessionId) return undefined;
+    if (
+      normalizedWorkspace !== undefined
+      && path.resolve(record.workspaceRoot) !== normalizedWorkspace
+    ) {
+      return undefined;
+    }
+    if (!this.isPidAlive(record.pid)) return undefined;
+    const updatedAtMs = Date.parse(record.updatedAt);
+    if (!Number.isFinite(updatedAtMs) || nowMs - updatedAtMs > ACTIVE_AGENT_STALE_MS) {
+      return undefined;
+    }
+    return { record, updatedAtMs };
   }
 }
 
-function compareActiveAgentRecords(
-  left: ActiveAgentRecord,
-  right: ActiveAgentRecord,
+function compareParsedEntries(
+  left: ParsedRegistryEntry,
+  right: ParsedRegistryEntry,
 ): number {
-  const updatedDifference = Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
+  const updatedDifference = right.updatedAtMs - left.updatedAtMs;
   return updatedDifference === 0
-    ? left.sessionId.localeCompare(right.sessionId)
+    ? left.record.sessionId.localeCompare(right.record.sessionId)
     : updatedDifference;
 }
 

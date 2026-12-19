@@ -28,7 +28,14 @@
 /**
  * High-level Agent and Run API
  */
-export { Agent, Run, StructuredOutputError, parseJsonText } from './sdk/agent.js';
+export {
+  Agent,
+  Run,
+  StructuredOutputError,
+  hasToolCall,
+  isStepCount,
+  parseJsonText,
+} from './sdk/agent.js';
 export type {
   AgentInput,
   AgentOptions,
@@ -49,10 +56,17 @@ export { AutohandSDK, formatSlashCommand } from './sdk/index.js';
 export { RPCClient } from './rpc/client.js';
 
 /**
- * Structured errors raised when a CLI session-control result violates its RPC schema.
+ * Structured errors raised when a CLI session-control or extension result violates its RPC schema.
  */
 export { RpcResultValidationError } from './validation/session-control-rpc-results.js';
 export type { SessionControlRpcMethod } from './validation/session-control-rpc-results.js';
+export type { ExtensionRpcMethod } from './validation/extension-rpc-results.js';
+
+/**
+ * Private CLI run-settings helpers (`--sdk-settings-version 1` + `AUTOHAND_RUN_SETTINGS`).
+ */
+export { buildRuntimeSettings, mergeRuntimeSettings } from './validation/runtime-settings.js';
+export type { RuntimeSettingsOptions } from './validation/runtime-settings.js';
 
 /**
  * Transport layer for CLI subprocess communication
@@ -84,8 +98,28 @@ export { Tool } from './types/index.js';
 /**
  * Provider detection and types
  */
-export type { ProviderName, AutohandEnvVars } from './types/index.js';
-export { detectProviderFromModel, ProviderConfigError, validateProviderConfig } from './types/index.js';
+export type {
+  ProviderName,
+  BuiltInProviderName,
+  CustomProviderId,
+  ExtensionProviderId,
+  BlueprintLocalProviderName,
+  ReasoningEffort,
+  XAIAuthMode,
+  BedrockApiMode,
+  BedrockAuthMode,
+  ClientContext,
+  SearchEngineProvider,
+  AutohandEnvVars,
+} from './types/index.js';
+export {
+  BUILT_IN_PROVIDER_NAMES,
+  REASONING_EFFORTS,
+  JsonRpcProtocolError,
+  detectProviderFromModel,
+  ProviderConfigError,
+  validateProviderConfig,
+} from './types/index.js';
 
 /**
  * Permission types and settings

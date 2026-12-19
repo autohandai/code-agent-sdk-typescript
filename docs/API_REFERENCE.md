@@ -7,6 +7,7 @@ Complete API reference for @autohandai/agent-sdk TypeScript SDK.
 - [High-Level API](#high-level-api)
   - [Agent](#agent)
   - [Autoresearch ledger](#autoresearch-ledger)
+  - [Swarm, Dream, and Browser Capabilities](#swarm-dream-and-browser-capabilities)
   - [Run](#run)
 - [Low-Level API](#low-level-api)
   - [AutohandSDK](#autohandsdk)
@@ -122,11 +123,16 @@ const result = await run.wait();
 
 #### `agent.run(input: AgentInput, options?: AgentSendOptions): Promise<RunResult>`
 
-Run a prompt to completion and return the final result.
+Run a prompt to completion or a configured tool-step boundary and return the
+result.
 
 ```typescript
-const result = await agent.run('Summarize release risk');
-console.log(result.text);
+import { isStepCount } from '@autohandai/agent-sdk';
+
+const result = await agent.run('Inspect release risk before answering', {
+  stopWhen: isStepCount(1),
+});
+console.log(result.status, result.steps);
 ```
 
 **Parameters:**
@@ -134,6 +140,20 @@ console.log(result.text);
 - `options` - Optional prompt parameters
 
 **Returns:** `Promise<RunResult>` - The completed run result
+
+---
+
+#### `isStepCount(count: number): StopCondition`
+
+Stop once the result has accumulated `count` completed tool steps.
+
+#### `hasToolCall(toolName: string): StopCondition`
+
+Stop when the latest completed step called `toolName`.
+
+Custom `StopCondition` predicates receive `{ steps }`, may return a promise, and
+can be supplied as an array. The run stops when any condition returns `true`.
+See [per-step control](./step-control.md) for execution and continuation details.
 
 ---
 
@@ -238,6 +258,22 @@ retention, or `pinned: false` to release them.
 Preview retention with `{ dryRun: true }` or no parameters. Artifact deletion
 requires `{ dryRun: false, yes: true }`. Ledger metadata remains permanent even
 when explicitly approved artifacts are removed.
+
+---
+
+### Swarm, Dream, and Browser Capabilities
+
+`Agent`, `AutohandSDK`, and `RPCClient` expose typed methods for CLI-3 multi-agent
+Swarm orchestration (`autohand.swarm.*`), Dream background reflection
+(`autohand.dream.*`), and browser capability negotiation
+(`autohand.browserCapabilities.set`), plus `onNotification(callback)` for raw
+wire-packet observation:
+
+- **Swarm**: `swarmStatus()`, `swarmStart(params?)`, `swarmAction(params)`,
+  `swarmPost(params)`, `swarmDiff(params?)`, `swarmMerge(params)`, `swarmShutdown()`
+- **Dream**: `dreamStatus()`, `dreamNow()`, `dreamReview(params?)`,
+  `dreamKeep(params)`, `dreamDismiss(params)`, `dreamPrune()`, `dreamConfig(params)`
+- **Browser**: `setBrowserCapabilities(params)`
 
 ---
 
@@ -1250,6 +1286,20 @@ Set MCP servers.
 Get all hooks and settings.
 
 **Returns:** Hooks settings including all hook definitions
+
+**Rate limits:** the CLI does not retry a rate limit within the turn — a quota
+cannot clear while the turn is running. The turn ends immediately and both
+`session-error` and `rate-limit` fire once, surfacing as `hook_session_error`
+and `hook_rate_limit` events (`autohand.hook.rateLimit` on the wire).
+
+```ts
+for await (const event of client.stream()) {
+  if (event.type === 'hook_rate_limit') {
+    // retryAfterMs is present only when the provider advertised a Retry-After
+    console.error(`Rate limited on ${event.model} (${event.provider})`);
+  }
+}
+```
 
 ---
 

@@ -61,6 +61,8 @@ import type {
   AutoresearchPruneResult,
   GetSkillsRegistryParams,
   GetSkillsRegistryResult,
+  BrowserCapabilitiesSetParams,
+  BrowserCapabilitiesSetResult,
   BrowserHandoffCreateParams,
   BrowserHandoffCreateResult,
   BrowserHandoffAttachParams,
@@ -78,6 +80,30 @@ import type {
   McpListToolsParams,
   McpListToolsResult,
   McpGetServerConfigsResult,
+  AgentStep,
+  StopCondition,
+  SwarmActionParams,
+  SwarmActionResult,
+  SwarmBoardPost,
+  SwarmDiffParams,
+  SwarmDiffResult,
+  SwarmMergeParams,
+  SwarmMergeResult,
+  SwarmPostParams,
+  SwarmShutdownResult,
+  SwarmSnapshot,
+  SwarmStartParams,
+  DreamConfigParams,
+  DreamDismissParams,
+  DreamDismissResult,
+  DreamKeepParams,
+  DreamKeepResult,
+  DreamNowResult,
+  DreamPruneResult,
+  DreamReviewParams,
+  DreamReviewResult,
+  DreamSnapshot,
+  WireNotification,
 } from '../types/index.js';
 
 export type AgentInput = string | PromptParams;
@@ -119,9 +145,35 @@ export interface AgentOptions extends SDKConfig {
 
 export interface RunResult {
   id: string;
-  status: 'completed' | 'aborted';
+  status: 'completed' | 'aborted' | 'stopped';
   text: string;
   events: SDKEvent[];
+  steps: AgentStep[];
+}
+
+/**
+ * Stop after the requested number of completed tool steps.
+ *
+ * This mirrors AI SDK's `isStepCount()` helper while preserving the step
+ * boundary across the CLI subprocess.
+ */
+export function isStepCount(count: number): StopCondition {
+  if (!Number.isInteger(count) || count < 1) {
+    throw new RangeError('isStepCount count must be a positive integer.');
+  }
+
+  return async ({ steps }) => steps.length >= count;
+}
+
+/** Stop after a completed step that called the named tool. */
+export function hasToolCall(toolName: string): StopCondition {
+  const normalizedToolName = toolName.trim();
+  if (normalizedToolName === '') {
+    throw new TypeError('hasToolCall toolName must be a non-empty string.');
+  }
+
+  return async ({ steps }) =>
+    steps.at(-1)?.toolCalls.some((call) => call.tool === normalizedToolName) ?? false;
 }
 
 export class StructuredOutputError extends Error {
@@ -167,6 +219,7 @@ function toPromptParams(input: AgentInput, options?: AgentSendOptions): PromptPa
     if (options?.images !== undefined) params.images = options.images;
     if (options?.thinkingLevel !== undefined) params.thinkingLevel = options.thinkingLevel;
     if (options?.agentsMd !== undefined) params.agentsMd = options.agentsMd;
+    if (options?.stopWhen !== undefined) params.stopWhen = options.stopWhen;
     return params;
   }
 
@@ -179,6 +232,7 @@ function toPromptParams(input: AgentInput, options?: AgentSendOptions): PromptPa
   if (options.images !== undefined) params.images = options.images;
   if (options.thinkingLevel !== undefined) params.thinkingLevel = options.thinkingLevel;
   if (options.agentsMd !== undefined) params.agentsMd = options.agentsMd;
+  if (options.stopWhen !== undefined) params.stopWhen = options.stopWhen;
   return params;
 }
 
@@ -236,11 +290,10 @@ function tryParseJson(text: string): unknown | undefined {
   }
 }
 
-function parseFencedJson(text: string): unknown | undefined {
-  const fencePattern = /```(?:json)?\s*([\s\S]*?)\s*```/gi;
-  let match = fencePattern.exec(text);
+const FENCED_JSON_PATTERN = /```(?:json)?\s*([\s\S]*?)\s*```/gi;
 
-  while (match !== null) {
+function parseFencedJson(text: string): unknown | undefined {
+  for (const match of text.matchAll(FENCED_JSON_PATTERN)) {
     const candidate = match[1]?.trim();
     if (candidate !== undefined && candidate !== '') {
       const parsed = tryParseJson(candidate);
@@ -248,7 +301,6 @@ function parseFencedJson(text: string): unknown | undefined {
         return parsed;
       }
     }
-    match = fencePattern.exec(text);
   }
 
   return undefined;
@@ -359,8 +411,11 @@ export class Run {
   private resultPromise: Promise<RunResult> | undefined;
   private completed = false;
   private aborted = false;
+  private stopped = false;
   private error: unknown;
-  private text = '';
+  private textChunks: string[] = [];
+  private finalText: string | undefined;
+  private steps: AgentStep[] = [];
 
   constructor(
     private readonly sdk: AutohandSDK,
@@ -449,28 +504,48 @@ export class Run {
     this.eventsBuffer.push(event);
 
     if (event.type === 'message_update') {
-      this.text += event.delta;
+      if (this.finalText !== undefined) {
+        this.textChunks = [this.finalText, event.delta];
+        this.finalText = undefined;
+      } else {
+        this.textChunks.push(event.delta);
+      }
     } else if (event.type === 'message_end') {
-      this.text = event.content;
+      this.textChunks.length = 0;
+      this.finalText = event.content;
+    } else if (event.type === 'step_end') {
+      this.steps.push(event.step);
+    } else if (event.type === 'agent_end') {
+      this.aborted = event.reason === 'aborted';
+      this.stopped = event.reason === 'stopped';
     }
 
     this.notify();
   }
 
   private createResult(): RunResult {
+    const resolvedText = this.finalText ?? (
+      this.textChunks.length === 0
+        ? ''
+        : this.textChunks.length === 1
+          ? (this.textChunks[0] ?? '')
+          : this.textChunks.join('')
+    );
     return {
       id: this.id,
-      status: this.aborted ? 'aborted' : 'completed',
-      text: this.text,
+      status: this.aborted ? 'aborted' : this.stopped ? 'stopped' : 'completed',
+      text: resolvedText,
       events: [...this.eventsBuffer],
+      steps: [...this.steps],
     };
   }
 
   private notify(): void {
+    if (this.waiters.length === 0) return;
     const waiters = this.waiters;
     this.waiters = [];
-    for (const resolve of waiters) {
-      resolve();
+    for (let i = 0; i < waiters.length; i += 1) {
+      waiters[i]?.();
     }
   }
 }
@@ -509,6 +584,11 @@ export class Agent {
    */
   events(): AsyncGenerator<SDKEvent> {
     return this.sdk.events();
+  }
+
+  /** Observe complete raw JSON-RPC notifications emitted by the CLI. */
+  onNotification(callback: (notification: WireNotification) => void): () => void {
+    return this.sdk.onNotification(callback);
   }
 
   /**
@@ -610,6 +690,12 @@ export class Agent {
     return this.sdk.reset();
   }
 
+  async setBrowserCapabilities(
+    params: BrowserCapabilitiesSetParams
+  ): Promise<BrowserCapabilitiesSetResult> {
+    return this.sdk.setBrowserCapabilities(params);
+  }
+
   async createBrowserHandoff(
     params: BrowserHandoffCreateParams = {}
   ): Promise<BrowserHandoffCreateResult> {
@@ -624,6 +710,62 @@ export class Agent {
 
   async attachLatestBrowserHandoff(): Promise<BrowserHandoffAttachResult> {
     return this.sdk.attachLatestBrowserHandoff();
+  }
+
+  async getSwarmStatus(): Promise<SwarmSnapshot> {
+    return this.sdk.getSwarmStatus();
+  }
+
+  async startSwarm(params: SwarmStartParams = {}): Promise<SwarmSnapshot> {
+    return this.sdk.startSwarm(params);
+  }
+
+  async swarmAction(params: SwarmActionParams): Promise<SwarmActionResult> {
+    return this.sdk.swarmAction(params);
+  }
+
+  async postSwarm(params: SwarmPostParams): Promise<SwarmBoardPost> {
+    return this.sdk.postSwarm(params);
+  }
+
+  async diffSwarm(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
+    return this.sdk.diffSwarm(params);
+  }
+
+  async mergeSwarm(params: SwarmMergeParams): Promise<SwarmMergeResult> {
+    return this.sdk.mergeSwarm(params);
+  }
+
+  async shutdownSwarm(): Promise<SwarmShutdownResult> {
+    return this.sdk.shutdownSwarm();
+  }
+
+  async getDreamStatus(): Promise<DreamSnapshot> {
+    return this.sdk.getDreamStatus();
+  }
+
+  async dreamNow(): Promise<DreamNowResult> {
+    return this.sdk.dreamNow();
+  }
+
+  async reviewDreams(params: DreamReviewParams = {}): Promise<DreamReviewResult> {
+    return this.sdk.reviewDreams(params);
+  }
+
+  async keepDream(params: DreamKeepParams): Promise<DreamKeepResult> {
+    return this.sdk.keepDream(params);
+  }
+
+  async dismissDream(params: DreamDismissParams): Promise<DreamDismissResult> {
+    return this.sdk.dismissDream(params);
+  }
+
+  async pruneDreams(): Promise<DreamPruneResult> {
+    return this.sdk.pruneDreams();
+  }
+
+  async configureDream(params: DreamConfigParams): Promise<DreamSnapshot> {
+    return this.sdk.configureDream(params);
   }
 
   async startAutomode(params: AutomodeStartParams): Promise<AutomodeStartResult> {

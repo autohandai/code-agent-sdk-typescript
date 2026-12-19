@@ -30,14 +30,17 @@ ordered peer events, and coordinate-tier write confirmations.
 
 The Agent SDK is available in multiple beta language packages. Use the same CLI-backed SDK model from another programming language:
 
-- [TypeScript](https://github.com/autohandai/code-agent-sdk-typescript) - this package, with `Agent`, `Run`, streaming, and JSON helpers.
-- [Go](https://github.com/autohandai/code-agent-sdk-go) - idiomatic Go package with `context.Context`, typed events, and channel-based streaming.
+- [TypeScript](https://github.com/autohandai/code-agent-sdk-typescript) - this package, with `Agent`, `Run`, streaming, and JSON helpers for Node and Bun hosts.
 - [Python](https://github.com/autohandai/code-agent-sdk-python) - async Python package with `async for` event streams and typed Pydantic models.
 - [Java](https://github.com/autohandai/code-agent-sdk-java) - Java 21 records, sealed events, and virtual-thread-ready APIs.
+- [Kotlin](https://github.com/autohandai/code-agent-sdk-kotlin) - coroutine-native Kotlin package with `Flow` event streams, DSL builders, and sealed events.
+- [Go](https://github.com/autohandai/code-agent-sdk-go) - idiomatic Go package with `context.Context`, typed events, and channel-based streaming.
 - [Swift](https://github.com/autohandai/code-agent-sdk-swift) - SwiftPM package with `Agent`, `Runner`, async streams, tools, hooks, and permissions.
 - [Rust](https://github.com/autohandai/code-agent-sdk-rust) - async Rust crate with Tokio, typed events, and stream-based runs.
+- [Zig](https://github.com/autohandai/code-agent-sdk-zig) - zero-dependency Zig package with explicit allocators, tagged union events, and streaming runs.
 - [C++](https://github.com/autohandai/code-agent-sdk-cpp) - modern C++20 package with CMake targets and typed event callbacks.
 - [C#](https://github.com/autohandai/code-agent-sdk-csharp) - .NET package with `IAsyncEnumerable`, `CancellationToken`, and `System.Text.Json`.
+- [Ruby](https://github.com/autohandai/code-agent-sdk-ruby) - Ruby gem with enumerators, block APIs, Rails-friendly configuration, and JSON helpers.
 
 ## Installation
 
@@ -80,6 +83,25 @@ For simple one-shot tasks:
 ```typescript
 const result = await agent.run('Summarize the API surface');
 ```
+
+Pause after a completed tool step and continue the same session:
+
+```typescript
+import { isStepCount } from '@autohandai/agent-sdk';
+
+const inspected = await agent.run('Inspect package.json before answering', {
+  stopWhen: isStepCount(1),
+});
+
+if (inspected.status === 'stopped') {
+  console.log(inspected.steps);
+  const completed = await agent.run('Continue from that tool result');
+  console.log(completed.text);
+}
+```
+
+See [per-step control](./docs/step-control.md) for custom asynchronous
+conditions, multiple conditions, and exact execution semantics.
 
 For JSON output:
 
@@ -289,12 +311,16 @@ const result = await run.wait();
 
 #### `agent.run(input, options?): Promise<RunResult>`
 
-Run a prompt to completion.
+Run a prompt to completion or to a configured tool-step boundary.
 
 ```typescript
 const result = await agent.run('Summarize release risk');
 console.log(result.text);
 ```
+
+Pass `stopWhen` a condition such as `isStepCount(1)`, `hasToolCall('write_file')`,
+or an array of custom `StopCondition` predicates. A stopped result has
+`status: 'stopped'` and exposes its ordered completed `steps`.
 
 #### `agent.command(command, args?, options?): Promise<Run>`
 
@@ -509,9 +535,9 @@ Get conversation messages.
 const messages = await sdk.getMessages({ limit: 10 });
 ```
 
-#### Skill registry and MCP discovery
+#### Skill registry, MCP, Swarm, Dream, and Browser capabilities
 
-The low-level SDK and `Agent` expose the same typed discovery operations as the
+The low-level SDK and `Agent` expose the same typed discovery and orchestration operations as the
 current CLI:
 
 ```typescript
@@ -525,6 +551,24 @@ await sdk.installSkill({
 const servers = await sdk.listMcpServers();
 const tools = await sdk.listMcpTools({ serverName: 'filesystem' });
 const configs = await sdk.getMcpServerConfigs();
+
+// Swarm orchestration RPCs
+const swarm = await sdk.startSwarm({ title: 'SDK Audit', goal: 'Verify protocol parity' });
+await sdk.postSwarm({ body: '@verifier check transport framing' });
+const diffs = await sdk.diffSwarm();
+await sdk.shutdownSwarm();
+
+// Dream background reflection RPCs
+const dreamStatus = await sdk.getDreamStatus();
+const reviewed = await sdk.reviewDreams({ includeStale: false });
+await sdk.pruneDreams();
+
+// Negotiated browser tool protocol
+await sdk.setBrowserCapabilities({
+  protocolVersion: 2,
+  extensionVersion: '1.2.0',
+  tools: ['navigate', 'snapshot'],
+});
 ```
 
 Omit `serverName` to list tools across all servers. Registry installation

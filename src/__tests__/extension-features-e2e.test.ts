@@ -71,7 +71,11 @@ async function withSDK<T>(
   run: (sdk: AutohandSDK) => Promise<T>
 ): Promise<T> {
   const cliPath = await createFeatureCli(options);
-  const sdk = new AutohandSDK({ cliPath, timeout: 10_000 });
+  const sdk = new AutohandSDK({
+    cliPath,
+    timeout: 10_000,
+    env: { AUTOHAND_HOME: join(cliPath, '..', 'autohand-home') },
+  });
   await sdk.start();
   try {
     return await run(sdk);
@@ -863,6 +867,16 @@ describe('extension notification features', () => {
 
   const additionalHookCases = [
     {
+      name: 'rate-limit', method: 'autohand.hook.rateLimit', type: 'hook_rate_limit',
+      params: { error: 'Quota exhausted', code: 'rate_limited', retryAfterMs: 60_000, httpStatus: 429, model: 'test-model', provider: 'openai', timestamp: 't1' },
+      malformed: { error: 'Quota exhausted', retryAfterMs: '60000', timestamp: 't1' },
+    },
+    {
+      name: 'minimal rate-limit', method: 'autohand.hook.rateLimit', type: 'hook_rate_limit',
+      params: { error: 'Quota exhausted', timestamp: 't1' },
+      malformed: { error: 'Quota exhausted', timestamp: 1 },
+    },
+    {
       name: 'file-modified', method: 'autohand.hook.fileModified', type: 'file_modified',
       params: { filePath: 'src/index.ts', changeType: 'modify', toolId: 'tool-1', timestamp: 't1' },
       malformed: { filePath: 'src/index.ts', changeType: 'rename', toolId: 'tool-1', timestamp: 't1' },
@@ -941,6 +955,31 @@ describe('extension notification features', () => {
       });
     });
   }
+
+  it('preserves malformed rate-limit fields without emitting an invalid typed event', async () => {
+    const malformedFields = [
+      { error: 42 }, { timestamp: null }, { code: 42 },
+      { model: [] }, { provider: {} }, { retryAfterMs: -1 },
+      { retryAfterMs: null }, { httpStatus: 429.5 }, { httpStatus: 600 },
+    ];
+    const notifications = malformedFields.map((fields) => ({
+      method: 'autohand.hook.rateLimit',
+      params: { error: 'Quota exhausted', timestamp: 't1', ...fields },
+    }));
+    await withSDK({ method: 'unused', params: {}, result: {}, notifications }, async (sdk) => {
+      const events = sdk.events();
+      const first = events.next();
+      await sdk.getState();
+      try {
+        for (const [index, notification] of notifications.entries()) {
+          const result = await (index === 0 ? first : events.next());
+          expect(result.value).toEqual({ type: 'unknown_notification', ...notification });
+        }
+      } finally {
+        await events.return(undefined);
+      }
+    });
+  });
 
   const fractionalContextCounterCases = [
     {

@@ -29,6 +29,18 @@
 import { RPCClient } from '../rpc/client.js';
 import type {
   ActiveAgentRecord,
+  BrowserCapabilitiesSetParams,
+  BrowserCapabilitiesSetResult,
+  DreamConfigParams,
+  DreamDismissParams,
+  DreamDismissResult,
+  DreamKeepParams,
+  DreamKeepResult,
+  DreamNowResult,
+  DreamPruneResult,
+  DreamReviewParams,
+  DreamReviewResult,
+  DreamSnapshot,
   SDKConfig,
   PromptParams,
   GetStateParams,
@@ -126,15 +138,32 @@ import type {
   McpListToolsParams,
   McpListToolsResult,
   McpGetServerConfigsResult,
+  AgentStep,
+  RpcPromptParams,
+  StopCondition,
+  SwarmActionParams,
+  SwarmActionResult,
+  SwarmBoardPost,
+  SwarmDiffParams,
+  SwarmDiffResult,
+  SwarmMergeParams,
+  SwarmMergeResult,
+  SwarmPostParams,
+  SwarmShutdownResult,
+  SwarmSnapshot,
+  SwarmStartParams,
+  WireNotification,
 } from '../types/index.js';
 import { Tool, loadAgentsMd, createDefaultAgentsMd } from '../types/index.js';
+
+const SLASH_COMMAND_WHITESPACE_REGEX = /\s/;
 
 export function formatSlashCommand(
   command: SlashCommand,
   args?: SlashCommandArguments
 ): string {
   const normalizedCommand = command.trim();
-  if (!normalizedCommand.startsWith('/') || /\s/.test(normalizedCommand)) {
+  if (!normalizedCommand.startsWith('/') || SLASH_COMMAND_WHITESPACE_REGEX.test(normalizedCommand)) {
     throw new Error(`Invalid slash command: ${command}`);
   }
 
@@ -206,7 +235,49 @@ function addAgentsMdToPrompt(
   if (params.thinkingLevel !== undefined) {
     prompt.thinkingLevel = params.thinkingLevel;
   }
+  if (params.stopWhen !== undefined) {
+    prompt.stopWhen = params.stopWhen;
+  }
   return prompt;
+}
+
+function normalizeStopConditions(
+  stopWhen: PromptParams['stopWhen']
+): StopCondition[] {
+  if (stopWhen === undefined) return [];
+  return typeof stopWhen === 'function' ? [stopWhen] : [...stopWhen];
+}
+
+type StepDecision = {
+  type: 'step_decision';
+  stepId: string;
+} & ({ stop: boolean; failure?: never } | { stop: true; failure: { error: unknown } });
+
+async function evaluateStopConditions(
+  conditions: readonly StopCondition[],
+  steps: readonly AgentStep[],
+  stepId: string
+): Promise<StepDecision> {
+  try {
+    const decisions = await Promise.all(conditions.map((condition) => condition({ steps })));
+    return { type: 'step_decision', stepId, stop: decisions.some(Boolean) };
+  } catch (error) {
+    return { type: 'step_decision', stepId, stop: true, failure: { error } };
+  }
+}
+
+function toRpcPromptParams(
+  params: PromptParams,
+  hasStopConditions: boolean
+): RpcPromptParams {
+  const wireParams: RpcPromptParams = { message: params.message };
+  if (params.context !== undefined) wireParams.context = params.context;
+  if (params.images !== undefined) wireParams.images = params.images;
+  if (params.thinkingLevel !== undefined) {
+    wireParams.thinkingLevel = params.thinkingLevel;
+  }
+  if (hasStopConditions) wireParams.stopWhen = { mode: 'host' };
+  return wireParams;
 }
 
 function allowDecision(scope: PermissionDecisionScope) {
@@ -253,8 +324,34 @@ export class AutohandSDK {
   private startPromise: Promise<void> | null = null;
   private stopPromise: Promise<void> | null = null;
   private promptTail: Promise<void> = Promise.resolve();
+  private activePromptCancellation: AbortController | undefined;
   private _tools: Tool[] = [];
   private _skills: SkillReference[] = [];
+  private readonly notificationObservers = new Map<
+    (notification: WireNotification) => void,
+    { unsubscribe: () => void }
+  >();
+
+  /** Observe complete CLI notification packets; observers survive client rebuilds. */
+  onNotification(callback: (notification: WireNotification) => void): () => void {
+    this.notificationObservers.get(callback)?.unsubscribe();
+    const unsubscribe = this.client.onNotification?.(callback) ?? (() => undefined);
+    const registration = { unsubscribe };
+    this.notificationObservers.set(callback, registration);
+    return () => {
+      if (this.notificationObservers.get(callback) === registration) {
+        registration.unsubscribe();
+        this.notificationObservers.delete(callback);
+      }
+    };
+  }
+
+  private rebindNotificationObservers(): void {
+    for (const [callback, registration] of this.notificationObservers) {
+      registration.unsubscribe();
+      registration.unsubscribe = this.client.onNotification?.(callback) ?? (() => undefined);
+    }
+  }
 
   /**
    * Create a new AutohandSDK instance
@@ -297,6 +394,7 @@ export class AutohandSDK {
       ? { ...this.config, skillRefs: this._skills }
       : this.config;
     this.client = new RPCClient(clientConfig);
+    this.rebindNotificationObservers();
   }
 
   private ensureNotStarted(operation: string): void {
@@ -463,6 +561,7 @@ export class AutohandSDK {
     if (this._skills.length > 0) {
       this.config.skillRefs = this._skills;
       this.client = new RPCClient(this.config);
+      this.rebindNotificationObservers();
     }
 
     try {
@@ -483,7 +582,9 @@ export class AutohandSDK {
       }
 
       if (!this.client.isConnected()) {
-        throw new Error('CLI process terminated during SDK startup');
+        throw (await this.client.awaitProtocolError?.())
+          ?? this.client.getLastProtocolError?.()
+          ?? new Error('CLI process terminated during SDK startup');
       }
       this.started = true;
     } catch (error) {
@@ -519,6 +620,7 @@ export class AutohandSDK {
   }
 
   private async stopSession(): Promise<void> {
+    this.activePromptCancellation?.abort();
     if (this.startPromise !== null) {
       await this.startPromise.catch(() => undefined);
     }
@@ -625,8 +727,13 @@ export class AutohandSDK {
         processedParams = addAgentsMdToPrompt(params, agentsMdData);
       }
     }
+    const stopConditions = normalizeStopConditions(processedParams.stopWhen);
+    const rpcParams = toRpcPromptParams(processedParams, stopConditions.length > 0);
+    const completedSteps: AgentStep[] = [];
 
     const releasePrompt = await this.acquirePrompt();
+    const promptCancellation = new AbortController();
+    this.activePromptCancellation = promptCancellation;
     const eventCancellation = new AbortController();
     // Register before sending the prompt and ignore historical backlog. This
     // prevents a delayed terminal event from an earlier turn from completing
@@ -634,10 +741,13 @@ export class AutohandSDK {
     // `events()` subscribers.
     const events = this.client.events(eventCancellation.signal, false);
     let nextEvent = events.next();
+    let nextEventRace: Promise<{ readonly type: 'event'; readonly value: IteratorResult<SDKEvent> }> | undefined;
     let promptSettled = false;
     let promptError: unknown;
+    let stopConditionFailure: { error: unknown } | undefined;
+    let pendingDecision: Promise<StepDecision> | undefined;
     let terminalEventSeen = false;
-    const promptCompletion = this.client.prompt(processedParams)
+    const promptCompletion = this.client.prompt(rpcParams)
       .then(() => {
         promptSettled = true;
       })
@@ -645,6 +755,7 @@ export class AutohandSDK {
         promptSettled = true;
         promptError = error;
       });
+    const promptRace = promptCompletion.then(() => ({ type: 'prompt' as const }));
 
     try {
       // Stream events
@@ -653,25 +764,65 @@ export class AutohandSDK {
           throw promptError;
         }
 
-        const result = promptSettled
-          ? { type: 'event' as const, value: await nextEvent }
-          : await Promise.race([
-            nextEvent.then((value) => ({ type: 'event' as const, value })),
-            promptCompletion.then(() => ({ type: 'prompt' as const })),
-          ]);
+        let eventResult: IteratorResult<SDKEvent>;
 
-        if (result.type === 'prompt') {
-          if (promptError !== undefined) {
-            throw promptError;
+        if (promptSettled && pendingDecision === undefined) {
+          // Fast path: prompt RPC settled and no step decision is pending;
+          // await nextEvent directly without Promise.race or closure allocations.
+          eventResult = await nextEvent;
+          nextEventRace = undefined;
+        } else {
+          nextEventRace ??= nextEvent.then((value) => ({ type: 'event' as const, value }));
+          const racers: Array<
+            | Promise<{ readonly type: 'event'; readonly value: IteratorResult<SDKEvent> }>
+            | Promise<{ readonly type: 'prompt' }>
+            | Promise<StepDecision>
+          > = [nextEventRace];
+          if (!promptSettled) racers.push(promptRace);
+          if (pendingDecision !== undefined) racers.push(pendingDecision);
+
+          const result = await Promise.race(racers);
+
+          if (result.type === 'prompt') {
+            if (promptError !== undefined) {
+              throw promptError;
+            }
+            continue;
           }
-          continue;
+
+          if (result.type === 'step_decision') {
+            pendingDecision = undefined;
+            if (promptCancellation.signal.aborted) continue;
+            const decision = await this.client.stepDecision({ stepId: result.stepId, stop: result.stop });
+            if (promptCancellation.signal.aborted) continue;
+            if (!decision.success) {
+              throw new Error(`CLI rejected step decision for ${result.stepId}.`);
+            }
+            stopConditionFailure = result.failure;
+            continue;
+          }
+
+          eventResult = result.value;
+          nextEventRace = undefined;
         }
 
-        if (result.value.done === true) {
+        if (eventResult.done === true) {
           break;
         }
 
-        const event = result.value.value;
+        const event = eventResult.value;
+        if (
+          event.type === 'unknown_notification'
+          && event.method === 'autohand.stepEnd'
+        ) {
+          throw new Error('CLI emitted a malformed autohand.stepEnd notification.');
+        }
+        if (event.type === 'step_end') {
+          completedSteps.push(event.step);
+          if (!promptCancellation.signal.aborted) {
+            pendingDecision = evaluateStopConditions(stopConditions, [...completedSteps], event.stepId);
+          }
+        }
         if (event.type === 'agent_end') {
           terminalEventSeen = true;
         }
@@ -684,6 +835,10 @@ export class AutohandSDK {
         nextEvent = events.next();
       }
     } finally {
+      promptCancellation.abort();
+      if (this.activePromptCancellation === promptCancellation) {
+        this.activePromptCancellation = undefined;
+      }
       const abandoned = !terminalEventSeen && promptError === undefined;
       if (abandoned) {
         await this.settleAbandonedPrompt(events);
@@ -695,6 +850,9 @@ export class AutohandSDK {
     }
     if (promptError !== undefined) {
       throw promptError;
+    }
+    if (stopConditionFailure !== undefined) {
+      throw stopConditionFailure.error;
     }
   }
 
@@ -802,6 +960,7 @@ export class AutohandSDK {
    */
   async interrupt(): Promise<void> {
     await this.ensureStarted();
+    this.activePromptCancellation?.abort();
     await this.client.abort();
   }
 
@@ -1456,6 +1615,14 @@ export class AutohandSDK {
     return this.client.getMessages(params);
   }
 
+  /** Negotiate browser extension tool capabilities with the CLI. */
+  async setBrowserCapabilities(
+    params: BrowserCapabilitiesSetParams
+  ): Promise<BrowserCapabilitiesSetResult> {
+    await this.ensureStarted();
+    return this.client.setBrowserCapabilities(params);
+  }
+
   /**
    * Create a browser handoff URL for the active session.
    */
@@ -1482,6 +1649,98 @@ export class AutohandSDK {
   async attachLatestBrowserHandoff(): Promise<BrowserHandoffAttachResult> {
     await this.ensureStarted();
     return this.client.attachLatestBrowserHandoff();
+  }
+
+  // ============================================================================
+  // Swarm Orchestration
+  // ============================================================================
+
+  /** Get the current swarm snapshot, roster, board, and budgets. */
+  async getSwarmStatus(): Promise<SwarmSnapshot> {
+    await this.ensureStarted();
+    return this.client.getSwarmStatus();
+  }
+
+  /** Start a swarm session in the CLI. */
+  async startSwarm(params: SwarmStartParams = {}): Promise<SwarmSnapshot> {
+    await this.ensureStarted();
+    return this.client.startSwarm(params);
+  }
+
+  /** Execute a swarm roster, plan, or lifecycle action. */
+  async swarmAction(params: SwarmActionParams): Promise<SwarmActionResult> {
+    await this.ensureStarted();
+    return this.client.swarmAction(params);
+  }
+
+  /** Post a message to the swarm board. */
+  async postSwarm(params: SwarmPostParams): Promise<SwarmBoardPost> {
+    await this.ensureStarted();
+    return this.client.postSwarm(params);
+  }
+
+  /** Inspect workspace diffs for one or all swarm workers. */
+  async diffSwarm(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
+    await this.ensureStarted();
+    return this.client.diffSwarm(params);
+  }
+
+  /** Merge a swarm worker's isolated workspace changes into the coordinator workspace. */
+  async mergeSwarm(params: SwarmMergeParams): Promise<SwarmMergeResult> {
+    await this.ensureStarted();
+    return this.client.mergeSwarm(params);
+  }
+
+  /** Shut down the active swarm and clean up worker workspaces. */
+  async shutdownSwarm(): Promise<SwarmShutdownResult> {
+    await this.ensureStarted();
+    return this.client.shutdownSwarm();
+  }
+
+  // ============================================================================
+  // Dream Background Reflection
+  // ============================================================================
+
+  /** Inspect background dream reflection state and metrics. */
+  async getDreamStatus(): Promise<DreamSnapshot> {
+    await this.ensureStarted();
+    return this.client.getDreamStatus();
+  }
+
+  /** Trigger an immediate dream reflection cycle. */
+  async dreamNow(): Promise<DreamNowResult> {
+    await this.ensureStarted();
+    return this.client.dreamNow();
+  }
+
+  /** List unreviewed (and optionally stale) dream reflection entries. */
+  async reviewDreams(params: DreamReviewParams = {}): Promise<DreamReviewResult> {
+    await this.ensureStarted();
+    return this.client.reviewDreams(params);
+  }
+
+  /** Accept and retain a dream reflection entry by ID. */
+  async keepDream(params: DreamKeepParams): Promise<DreamKeepResult> {
+    await this.ensureStarted();
+    return this.client.keepDream(params);
+  }
+
+  /** Dismiss a dream reflection entry by ID. */
+  async dismissDream(params: DreamDismissParams): Promise<DreamDismissResult> {
+    await this.ensureStarted();
+    return this.client.dismissDream(params);
+  }
+
+  /** Prune expired dream reflection entries. */
+  async pruneDreams(): Promise<DreamPruneResult> {
+    await this.ensureStarted();
+    return this.client.pruneDreams();
+  }
+
+  /** Update dream reflection enablement or idle timeout. */
+  async configureDream(params: DreamConfigParams): Promise<DreamSnapshot> {
+    await this.ensureStarted();
+    return this.client.configureDream(params);
   }
 
   /**
@@ -2183,6 +2442,15 @@ export class AutohandSDK {
    * @private
    */
   private async ensureStarted(): Promise<void> {
+    if (this.started && !this.client.isConnected()) {
+      const protocolError = (await this.client.awaitProtocolError?.())
+        ?? this.client.getLastProtocolError?.()
+        ?? null;
+      if (protocolError !== null) {
+        this.started = false;
+        throw protocolError;
+      }
+    }
     if (!this.started || !this.client.isConnected()) {
       await this.start();
     }

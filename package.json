@@ -1,6 +1,6 @@
 {
   "name": "@autohandai/agent-sdk",
-  "version": "1.0.3",
+  "version": "1.0.6",
   "license": "Apache-2.0",
   "description": "Autohand Code Agent SDK - CLI wrapper implementation",
   "repository": {
@@ -32,11 +32,13 @@
     "docs/autoresearch.md",
     "docs/agent-cli-comparison.md",
     "docs/session-awareness.md",
+    "docs/step-control.md",
     "docs/reliability-and-performance.md",
     "scripts/compare-agent-clis.ts",
     "scripts/benchmark-startup.mjs",
     "examples/27-autoresearch-ledger.ts",
     "examples/28-session-awareness.ts",
+    "examples/29-stop-when.ts",
     "examples/session-awareness",
     "tsconfig.examples.json",
     "LICENSE"
@@ -52,6 +54,7 @@
     "lint": "eslint src --ext .ts",
     "test": "bun test src/__tests__",
     "test:examples": "bun run examples/test-examples.ts",
+    "test:package": "bun run build && node scripts/verify-package.mjs",
     "compare:agents": "bun scripts/compare-agent-clis.ts",
     "benchmark:startup": "bun run build && node scripts/benchmark-startup.mjs",
     "build:example:structured-json": "node scripts/build-examples.mjs examples/25-structured-json.ts",
