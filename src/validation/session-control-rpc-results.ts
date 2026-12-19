@@ -163,7 +163,7 @@ function objectSchema<T extends object>(shape: ObjectShape<T>): RuntimeSchema<T>
           if (field.optional === true) continue;
           return {
             success: false,
-            path, fieldPath,
+            path: fieldPath,
             expected: field.schema.expected,
             actual: 'missing',
           };

@@ -77,6 +77,25 @@ function isNonNegativeInteger(value: unknown): value is number {
   return isNonNegativeFiniteNumber(value) && Number.isInteger(value);
 }
 
+const TURN_OUTCOMES = new Set<string>(['completed', 'failed', 'interrupted', 'needs_review']);
+const COMPUTER_USE_STATUSES = new Set<string>([
+  'running',
+  'done',
+  'unverified',
+  'failed',
+  'cancelled',
+  'finished',
+]);
+const PROGRAM_STATUS_STATES = new Set<string>([
+  'idle',
+  'done',
+  'error',
+  'clear',
+  'working',
+  'blocked',
+]);
+const PROGRAM_STATUS_KINDS = new Set<string>(['permission', 'question', 'auth']);
+
 function isHookTokenUsageStatus(value: unknown): value is 'actual' | 'unavailable' {
   return value === 'actual' || value === 'unavailable';
 }
@@ -322,7 +341,8 @@ export function parseHookRateLimitEvent(value: unknown): HookRateLimitEvent | un
 export function parseHookStopEvent(value: unknown): HookStopEvent | undefined {
   if (
     !isRecord(value)
-    || !isOptionalString(value.outcome)
+    || (value.outcome !== undefined
+      && (typeof value.outcome !== 'string' || !TURN_OUTCOMES.has(value.outcome)))
     || !isFiniteNumber(value.tokensUsed)
     || (value.tokensUsageStatus !== undefined && !isHookTokenUsageStatus(value.tokensUsageStatus))
     || !isFiniteNumber(value.toolCallsCount)
@@ -488,14 +508,15 @@ function parseHookComputerUseEvent<Type extends ComputerUseHookEvent['type']>(
     !isRecord(value)
     || typeof value.runId !== 'string'
     || typeof value.timestamp !== 'string'
-    || !isOptionalString(value.status)
+    || (value.status !== undefined
+      && (typeof value.status !== 'string' || !COMPUTER_USE_STATUSES.has(value.status)))
     || !isOptionalString(value.action)
     || !isOptionalString(value.tool)
     || !isOptionalString(value.toolCallId)
     || !isOptionalBoolean(value.success)
     || !isOptionalString(value.error)
     || !isOptionalFiniteNumber(value.duration)
-    || !isOptionalFiniteNumber(value.toolCallsCount)
+    || (value.toolCallsCount !== undefined && !isNonNegativeInteger(value.toolCallsCount))
   ) {
     return undefined;
   }
@@ -618,12 +639,14 @@ export function parseHookProgramStatusEvent(value: unknown): HookProgramStatusEv
   if (
     !isRecord(value)
     || typeof value.state !== 'string'
+    || !PROGRAM_STATUS_STATES.has(value.state)
     || typeof value.timestamp !== 'string'
     || !isOptionalString(value.id)
     || !isOptionalString(value.app)
     || !isOptionalString(value.title)
     || !isOptionalString(value.message)
-    || !isOptionalString(value.kind)
+    || (value.kind !== undefined
+      && (typeof value.kind !== 'string' || !PROGRAM_STATUS_KINDS.has(value.kind)))
     || !isOptionalFiniteNumber(value.progress)
   ) {
     return undefined;

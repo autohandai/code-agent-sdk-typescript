@@ -1679,16 +1679,31 @@ export class AutohandSDK {
     return this.client.postSwarm(params);
   }
 
+  /** Alias for `postSwarm` matching shared SDK docs. */
+  async postSwarmMessage(params: SwarmPostParams): Promise<SwarmBoardPost> {
+    return this.postSwarm(params);
+  }
+
   /** Inspect workspace diffs for one or all swarm workers. */
   async diffSwarm(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
     await this.ensureStarted();
     return this.client.diffSwarm(params);
   }
 
+  /** Alias for `diffSwarm` matching shared SDK docs. */
+  async getSwarmDiff(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
+    return this.diffSwarm(params);
+  }
+
   /** Merge a swarm worker's isolated workspace changes into the coordinator workspace. */
   async mergeSwarm(params: SwarmMergeParams): Promise<SwarmMergeResult> {
     await this.ensureStarted();
     return this.client.mergeSwarm(params);
+  }
+
+  /** Alias for `mergeSwarm` matching shared SDK docs. */
+  async mergeSwarmWorker(params: SwarmMergeParams): Promise<SwarmMergeResult> {
+    return this.mergeSwarm(params);
   }
 
   /** Shut down the active swarm and clean up worker workspaces. */

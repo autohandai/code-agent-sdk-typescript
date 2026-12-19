@@ -269,10 +269,12 @@ Swarm orchestration (`autohand.swarm.*`), Dream background reflection
 (`autohand.browserCapabilities.set`), plus `onNotification(callback)` for raw
 wire-packet observation:
 
-- **Swarm**: `swarmStatus()`, `swarmStart(params?)`, `swarmAction(params)`,
-  `swarmPost(params)`, `swarmDiff(params?)`, `swarmMerge(params)`, `swarmShutdown()`
-- **Dream**: `dreamStatus()`, `dreamNow()`, `dreamReview(params?)`,
-  `dreamKeep(params)`, `dreamDismiss(params)`, `dreamPrune()`, `dreamConfig(params)`
+- **Swarm**: `getSwarmStatus()`, `startSwarm(params?)`, `swarmAction(params)`,
+  `postSwarm(params)` (alias `postSwarmMessage(params)`), `diffSwarm(params?)`
+  (alias `getSwarmDiff(params?)`), `mergeSwarm(params)` (alias `mergeSwarmWorker(params)`),
+  `shutdownSwarm()`
+- **Dream**: `getDreamStatus()`, `dreamNow()`, `reviewDreams(params?)`,
+  `keepDream(params)`, `dismissDream(params)`, `pruneDreams()`, `configureDream(params)`
 - **Browser**: `setBrowserCapabilities(params)`
 
 ---

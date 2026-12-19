@@ -728,12 +728,24 @@ export class Agent {
     return this.sdk.postSwarm(params);
   }
 
+  async postSwarmMessage(params: SwarmPostParams): Promise<SwarmBoardPost> {
+    return this.sdk.postSwarmMessage(params);
+  }
+
   async diffSwarm(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
     return this.sdk.diffSwarm(params);
   }
 
+  async getSwarmDiff(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
+    return this.sdk.getSwarmDiff(params);
+  }
+
   async mergeSwarm(params: SwarmMergeParams): Promise<SwarmMergeResult> {
     return this.sdk.mergeSwarm(params);
+  }
+
+  async mergeSwarmWorker(params: SwarmMergeParams): Promise<SwarmMergeResult> {
+    return this.sdk.mergeSwarmWorker(params);
   }
 
   async shutdownSwarm(): Promise<SwarmShutdownResult> {

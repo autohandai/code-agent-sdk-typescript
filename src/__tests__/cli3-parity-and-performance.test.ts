@@ -284,14 +284,23 @@ describe('CLI-3 Startup Flags, Env Vars, and Run Settings Envelope', () => {
     ]);
   });
 
-  it('handles boolean worktree, dream=true, browser=false, and configOverrides aliases', () => {
-    expect(buildCliArgs({ worktree: true, dream: true, browser: false, configOverrides: ['a=1'] }))
+  it('handles boolean worktree, dream=true, browser=false, and concatenates all --set override aliases', () => {
+    expect(buildCliArgs({
+      worktree: true,
+      dream: true,
+      browser: false,
+      set: ['a=1'],
+      configOverrides: ['b=2'],
+      settingOverrides: ['c=3'],
+    }))
       .toEqual([
         '--mode', 'rpc',
         '--worktree',
         '--dream', 'on',
         '--no-browser',
         '--set', 'a=1',
+        '--set', 'b=2',
+        '--set', 'c=3',
       ]);
     expect(buildCliArgs({ worktree: false })).toEqual(['--mode', 'rpc', '--no-worktree']);
   });
@@ -769,10 +778,14 @@ lines.on('line', (line) => {
       });
       const post = await agent.postSwarm({ body: '@verifier-core ready', kind: 'post' });
       expect(post.seq).toBe(2);
+      const aliasPost = await agent.postSwarmMessage({ body: '@verifier-core alias', kind: 'post' });
+      expect(aliasPost.seq).toBe(2);
       const diffs = await agent.diffSwarm({ name: 'ts-sdk' });
       expect(diffs[0]?.hasChanges).toBe(true);
+      expect((await agent.getSwarmDiff({ name: 'ts-sdk' }))[0]?.hasChanges).toBe(true);
       const merged = await agent.mergeSwarm({ name: 'ts-sdk', killAfter: true });
       expect(merged.merged).toBe(true);
+      expect((await agent.mergeSwarmWorker({ name: 'ts-sdk', killAfter: true })).merged).toBe(true);
       expect(await agent.shutdownSwarm()).toEqual({ success: true });
 
       expect((await agent.getDreamStatus()).state).toBe('armed');
@@ -804,6 +817,18 @@ lines.on('line', (line) => {
     await expect(
       client.setBrowserCapabilities({ protocolVersion: 2, extensionVersion: '1.0', tools: [] })
     ).rejects.toBeInstanceOf(RpcResultValidationError);
+
+    let resetErr: unknown;
+    try {
+      await client.reset();
+    } catch (error) {
+      resetErr = error;
+    }
+    expect(resetErr).toBeInstanceOf(RpcResultValidationError);
+    if (resetErr instanceof RpcResultValidationError) {
+      expect(resetErr.path).toBe('$.sessionId');
+      expect(resetErr.actual).toBe('missing');
+    }
   });
 });
 
@@ -1039,6 +1064,32 @@ describe('CLI-3 New and Updated Streaming Notifications & ActiveAgentRecord', ()
         method: 'autohand.peerUpdate',
         params: { event: 'not-an-object', timestamp: 't32' },
       },
+      {
+        method: 'autohand.hook.programStatus',
+        params: { state: 'invalid_state', timestamp: 't33' },
+      },
+      {
+        method: 'autohand.hook.programStatus',
+        params: { state: 'blocked', kind: 'invalid_kind', timestamp: 't34' },
+      },
+      {
+        method: 'autohand.hook.computerUseProgress',
+        params: { runId: 'cu-bad', status: 'invalid_status', timestamp: 't35' },
+      },
+      {
+        method: 'autohand.hook.computerUseProgress',
+        params: { runId: 'cu-bad', toolCallsCount: -1, timestamp: 't36' },
+      },
+      {
+        method: 'autohand.hook.stop',
+        params: {
+          outcome: 'invalid_outcome',
+          tokensUsed: 10,
+          toolCallsCount: 1,
+          duration: 5,
+          timestamp: 't37',
+        },
+      },
     ];
 
     for (const packet of packets) {
@@ -1084,6 +1135,11 @@ describe('CLI-3 New and Updated Streaming Notifications & ActiveAgentRecord', ()
       'hook_review_failed',
       'hook_review_completed',
       'hook_stop',
+      'unknown_notification',
+      'unknown_notification',
+      'unknown_notification',
+      'unknown_notification',
+      'unknown_notification',
       'unknown_notification',
       'unknown_notification',
       'unknown_notification',

@@ -857,10 +857,20 @@ export class RPCClient {
     return validateExtensionRpcResult('autohand.swarm.post', result);
   }
 
+  /** Alias for `postSwarm` matching shared SDK docs. */
+  async postSwarmMessage(params: SwarmPostParams): Promise<SwarmBoardPost> {
+    return this.postSwarm(params);
+  }
+
   /** Inspect workspace diffs for one or all swarm workers. */
   async diffSwarm(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
     const result = await this.transport.request('autohand.swarm.diff', params);
     return validateExtensionRpcResult('autohand.swarm.diff', result);
+  }
+
+  /** Alias for `diffSwarm` matching shared SDK docs. */
+  async getSwarmDiff(params: SwarmDiffParams = {}): Promise<SwarmDiffResult[]> {
+    return this.diffSwarm(params);
   }
 
   /** Merge a swarm worker's isolated workspace changes into the coordinator workspace. */
@@ -868,6 +878,11 @@ export class RPCClient {
     assertNonBlank(params.name, 'Swarm worker name');
     const result = await this.transport.request('autohand.swarm.merge', params);
     return validateExtensionRpcResult('autohand.swarm.merge', result);
+  }
+
+  /** Alias for `mergeSwarm` matching shared SDK docs. */
+  async mergeSwarmWorker(params: SwarmMergeParams): Promise<SwarmMergeResult> {
+    return this.mergeSwarm(params);
   }
 
   /** Shut down the active swarm and clean up isolated worker workspaces. */

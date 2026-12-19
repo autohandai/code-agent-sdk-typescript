@@ -355,10 +355,12 @@ export function buildCliArgs(options: TransportOptions): string[] {
   if (options.maxCost !== undefined) args.push('--max-cost', String(options.maxCost));
   if (options.searchEngine !== undefined) args.push('--search-engine', options.searchEngine);
   if (options.profile !== undefined) args.push('--profile', options.profile);
-  const overrides = options.set ?? options.configOverrides ?? options.settingOverrides;
-  if (overrides !== undefined) {
-    for (let i = 0; i < overrides.length; i += 1) {
-      const entry = overrides[i];
+  const overrideGroups = [options.set, options.configOverrides, options.settingOverrides];
+  for (let g = 0; g < overrideGroups.length; g += 1) {
+    const group = overrideGroups[g];
+    if (group === undefined) continue;
+    for (let i = 0; i < group.length; i += 1) {
+      const entry = group[i];
       if (entry !== undefined) {
         args.push('--set', entry);
       }
